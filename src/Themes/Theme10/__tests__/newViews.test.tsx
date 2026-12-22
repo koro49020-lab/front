@@ -3,6 +3,7 @@ import { act, render } from '@testing-library/react';
 import HighlightSchedule from '../off-screen/HighlightSchedule';
 import { parseMatchTime } from '../off-screen/HighlightSchedule';
 import MatchFragrs from '../off-screen/MatchFragrs';
+import OverallFrags from '../off-screen/OverallFrags';
 import OverAllData from '../off-screen/OverAllData';
 import LiveStats from '../on-screen/LiveStats';
 import { applyLogoFlagSetting } from '../../shared/hooks/logoFlagSwitch';
@@ -32,7 +33,8 @@ test('HighlightSchedule: MVP tiles for played, map tiles for the rest, a countdo
   const text = container.textContent || '';
   expect(text).toContain('MVP');
   expect(text).toContain('MIRAMAR');
-  expect(text).toContain('NEXT MATCH');
+  expect(text).not.toContain('NEXT MATCH');
+  expect(text).not.toContain('DONE');
 });
 
 test('HighlightSchedule: HIGHLIGHT = STATS shows the WWCD team instead of the MVP', () => {
@@ -55,6 +57,22 @@ test('MatchFragrs: five fraggers', () => {
   act(() => { jest.advanceTimersByTime(4000); });
   expect(container.textContent).toContain('#5');
   expect(container.textContent).toContain('FRAGGERS');
+});
+
+test('OverallFrags: top 20 fraggers on one page', () => {
+  // drawn straight away: no preview click, no timers
+  const { container } = render(<OverallFrags tournament={tournament} matchDatas={[md('1'), md('2')]} matches={matches} />);
+  const text = container.textContent || '';
+  expect(text).toContain('TOP 20');
+  expect(text).toContain('AVG DMG');
+  expect(text).not.toContain('PREVIEW');
+  // 20 rows → 20 photos + 20 logos
+  expect(container.querySelectorAll('img').length).toBeGreaterThanOrEqual(40);
+});
+
+test('OverallFrags: shows demo rows when there is no match data yet', () => {
+  const { container } = render(<OverallFrags tournament={tournament} matchDatas={[]} />);
+  expect(container.querySelectorAll('img').length).toBeGreaterThanOrEqual(40);
 });
 
 test('OverAllData: full team names', () => {

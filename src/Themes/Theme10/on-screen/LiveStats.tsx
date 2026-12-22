@@ -78,16 +78,18 @@ const ROW_B = 'rgba(26,26,30,.92)';
 const ROW_DEAD = 'rgba(10,10,12,.80)';
 
 /* ---------------- geometry (1920×1080) ---------------- */
-const PANEL_W = 580;
+const PANEL_W = 500; // was 580 — narrowed for a balanced wide/tall look (user)
 const PANEL_RIGHT = 16;
-const PANEL_TOP = 24;
-const HERO_H = 138;
-const HERO_BAR_H = 56;
-const HEADER_H = 40;
+const PANEL_TOP = 14;
+// hero trimmed (was 138/56/40, top 24) so the team rows below get the height
+// (user: "increase the height of the lower teams")
+const HERO_H = 140; // tall enough for all 4 player photos side by side, uncropped
+const HERO_BAR_H = 50;
+const HEADER_H = 36;
 const LEGEND_H = 42;
 const BOTTOM_RESERVE = 96; // legend + Smash Point bar + margin
 // big readable rows (user: "text in theme10 livestats is very small")
-const COL = { rank: 60, logo: 70, alive: 168, recall: 66, pts: 72, elims: 76 };
+const COL = { rank: 52, logo: 58, alive: 146, recall: 56, pts: 80, elims: 64 };
 const REORDER_MS = 600;
 
 /* ---------------- recall (Rondo) ---------------- */
@@ -196,6 +198,8 @@ const TeamCellsBase = ({ team, rank, rowHeight }: { team: SortedTeam; rank: numb
   const tag = String(team.teamTag ?? '').toUpperCase();
 
   const numFont = Math.max(MIN_TEXT + 6, Math.round(rowHeight * 0.84));
+  // PTS reads bigger than the other numbers (user: "increase the size of the points")
+  const ptsFont = Math.max(MIN_TEXT + 10, Math.round(rowHeight * 1.02));
   const tagFont = Math.max(MIN_TEXT + 6, Math.round(rowHeight * 0.86));
   const barH = Math.round(rowHeight * 0.64);
   // helmets: as tall as the row allows, narrowed only when the players don't fit
@@ -263,7 +267,7 @@ const TeamCellsBase = ({ team, rank, rowHeight }: { team: SortedTeam; rank: numb
       )}
 
       {/* PTS */}
-      <div style={{ ...cell, width: COL.pts, color: txt, textShadow: shadow, fontSize: numFont, fontVariantNumeric: 'tabular-nums', overflow: 'hidden' }}>
+      <div style={{ ...cell, width: COL.pts, color: txt, textShadow: shadow, fontSize: ptsFont, fontVariantNumeric: 'tabular-nums', overflow: 'hidden' }}>
         <span key={pts} className="t10-tick">{pts}</span>
       </div>
 
@@ -338,14 +342,16 @@ const TeamRowBase = ({ team, index, rowHeight, transitionReady, recallEvents }: 
 const TeamRow = memo(TeamRowBase);
 
 /* ---------------- hero: the #1 team ---------------- */
-const HERO_PLAYER_W = 140;
+const HERO_AREA_L = 72; // "#1" sits left of the players
+// four photos side by side with no overlap
+const HERO_PLAYER_W = Math.floor((PANEL_W - HERO_AREA_L - 6) / 4);
 
 const Hero = ({ team }: { team: SortedTeam }) => {
   const { pal } = useContext(T10Context);
   const players: Player[] = (team.players || []).slice(0, 4);
   const n = Math.max(1, players.length);
-  const areaL = 96; // "#1" sits left of the players
-  const areaW = PANEL_W - areaL - 8;
+  const areaL = HERO_AREA_L;
+  const areaW = PANEL_W - areaL - 6;
   const spread = n > 1 ? (areaW - HERO_PLAYER_W) / (n - 1) : 0;
   const startX = n > 1 ? areaL : areaL + (areaW - HERO_PLAYER_W) / 2;
   const dead = !!team.isAllDead;
@@ -363,7 +369,7 @@ const Hero = ({ team }: { team: SortedTeam }) => {
           }}
         />
         <div style={{ position: 'absolute', right: -40, top: 0, bottom: 0, width: 200, background: 'linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.35))', transform: 'skewX(-45deg)' }} />
-        <span style={{ position: 'absolute', left: 14, top: 8, fontFamily: FONT, fontSize: 92, lineHeight: 1, color: WHITE, textShadow: '0 4px 10px rgba(0,0,0,.4)' }}>#1</span>
+        <span style={{ position: 'absolute', left: 10, top: 8, fontFamily: FONT, fontSize: 62, lineHeight: 1, color: WHITE, textShadow: '0 4px 10px rgba(0,0,0,.4)' }}>#1</span>
         {players.map((p, i) => (
           <img
             key={p._id}
@@ -372,8 +378,9 @@ const Hero = ({ team }: { team: SortedTeam }) => {
             decoding="async"
             onError={(e) => { (e.target as HTMLImageElement).src = DEF_CHAR; }}
             style={{
-              position: 'absolute', bottom: 0, left: startX + i * spread, width: HERO_PLAYER_W, height: HERO_H - 6,
-              objectFit: 'cover', objectPosition: 'top',
+              position: 'absolute', bottom: 0, left: startX + i * spread, width: HERO_PLAYER_W, height: HERO_H,
+              // fill the whole box, top edge to bottom edge (head stays in view)
+              objectFit: 'cover', objectPosition: 'center top',
               filter: dead || isPlayerDead(p) ? 'grayscale(1) brightness(.65)' : 'drop-shadow(0 6px 10px rgba(0,0,0,.5))',
             }}
           />
@@ -424,51 +431,62 @@ const StatCell = ({ value, label, size, delay, pal }: { value: string; label: st
 
 const Divider = () => <div style={{ width: 2, alignSelf: 'stretch', margin: '14px 0', background: 'rgba(255,255,255,.22)', transform: 'skewX(-12deg)' }} />;
 
-const TopStatsBlock = ({ stats }: { stats: TeamAverages }) => {
+/**
+ * `height`: the space the team rows had, so switching to #1 STATS keeps the
+ * panel the same size for any number of teams. Every section stretches/shrinks
+ * in proportion and the fonts follow (within limits so nothing overflows).
+ */
+const TopStatsBlock = ({ stats, height }: { stats: TeamAverages; height: number }) => {
   const { pal } = useContext(T10Context);
   const players = stats.players.slice(0, 4);
+  const natural = topStatsHeight(players.length);
+  const k = natural > 0 ? height / natural : 1;
+  const fk = Math.max(0.6, Math.min(1.2, k));
+  const px = (n: number) => Math.round(n * fk);
+  // flex: grow by the section's natural height, basis 0 → exact proportions, no rounding gaps
+  const sec = (base: number): React.CSSProperties => ({ flex: `${base} 1 0px`, minHeight: 0 });
   return (
-    <div style={{ fontFamily: FONT, lineHeight: 1 }}>
+    <div style={{ fontFamily: FONT, lineHeight: 1, height, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div
         className="t10-slab"
         style={{
-          height: STATS_TITLE_H, display: 'flex', alignItems: 'center', padding: '0 16px', fontSize: 32, color: WHITE,
+          ...sec(STATS_TITLE_H), display: 'flex', alignItems: 'center', padding: '0 16px', fontSize: px(32), color: WHITE,
           background: `linear-gradient(90deg, ${pal.block}, ${pal.dark})`, letterSpacing: '0.04em',
         }}
       >
         TEAM STATS
         <span style={{ marginLeft: 'auto', fontSize: MIN_TEXT + 2, opacity: 0.85 }}>{stats.matches} {stats.matches === 1 ? 'MATCH' : 'MATCHES'}</span>
       </div>
-      <div style={{ height: TEAM_STATS_H, display: 'flex', alignItems: 'stretch', background: 'linear-gradient(180deg, rgba(10,10,14,.94), rgba(30,8,10,.94))' }}>
-        <StatCell pal={pal} value={String(stats.wwcd)} label="WWCD" size={58} delay={120} />
+      <div style={{ ...sec(TEAM_STATS_H), display: 'flex', alignItems: 'stretch', background: 'linear-gradient(180deg, rgba(10,10,14,.94), rgba(30,8,10,.94))' }}>
+        <StatCell pal={pal} value={String(stats.wwcd)} label="WWCD" size={px(52)} delay={120} />
         <Divider />
-        <StatCell pal={pal} value={avg1(stats.avgElims)} label="AVG.ELIMS" size={58} delay={190} />
+        <StatCell pal={pal} value={avg1(stats.avgElims)} label="AVG.ELIMS" size={px(52)} delay={190} />
         <Divider />
-        <StatCell pal={pal} value={avg1(stats.avgPts)} label="AVG.PTS" size={58} delay={260} />
+        <StatCell pal={pal} value={avg1(stats.avgPts)} label="AVG.PTS" size={px(52)} delay={260} />
         <Divider />
-        <StatCell pal={pal} value={thousands(stats.avgDamage)} label="AVG.DAMAGE" size={58} delay={330} />
+        <StatCell pal={pal} value={thousands(stats.avgDamage)} label="AVG.DAMAGE" size={px(52)} delay={330} />
       </div>
       {players.map((p, i) => (
-        <div key={p.key}>
+        <React.Fragment key={p.key}>
           <div
             className="t10-slab"
             style={{
-              height: PLAYER_NAME_H, display: 'flex', alignItems: 'center', padding: '0 16px', animationDelay: `${380 + i * 120}ms`,
+              ...sec(PLAYER_NAME_H), display: 'flex', alignItems: 'center', padding: '0 16px', animationDelay: `${380 + i * 120}ms`,
               background: `linear-gradient(90deg, ${pal.block} 0%, ${pal.blockEdge} 70%, rgba(0,0,0,0) 100%)`,
             }}
           >
             <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-              <Squeeze style={{ fontSize: fit(p.playerName.toUpperCase(), 32, 16), color: WHITE, textShadow: STRONG_SHADOW }}>{p.playerName.toUpperCase()}</Squeeze>
+              <Squeeze style={{ fontSize: fit(p.playerName.toUpperCase(), px(32), 16), color: WHITE, textShadow: STRONG_SHADOW }}>{p.playerName.toUpperCase()}</Squeeze>
             </div>
           </div>
-          <div style={{ height: PLAYER_STATS_H, display: 'flex', alignItems: 'stretch', background: i % 2 ? ROW_B : ROW_A }}>
-            <StatCell pal={pal} value={avg1(p.avgElims)} label="AVG.ELIMS" size={46} delay={440 + i * 120} />
+          <div style={{ ...sec(PLAYER_STATS_H), display: 'flex', alignItems: 'stretch', background: i % 2 ? ROW_B : ROW_A }}>
+            <StatCell pal={pal} value={avg1(p.avgElims)} label="AVG.ELIMS" size={px(44)} delay={440 + i * 120} />
             <Divider />
-            <StatCell pal={pal} value={thousands(p.avgDamage)} label="AVG.DAMAGE" size={46} delay={480 + i * 120} />
+            <StatCell pal={pal} value={thousands(p.avgDamage)} label="AVG.DAMAGE" size={px(44)} delay={480 + i * 120} />
             <Divider />
-            <StatCell pal={pal} value={mmss(p.avgSurvival)} label="AVG.SURV.TIME" size={46} delay={520 + i * 120} />
+            <StatCell pal={pal} value={mmss(p.avgSurvival)} label="AVG.SURV.TIME" size={px(44)} delay={520 + i * 120} />
           </div>
-        </div>
+        </React.Fragment>
       ))}
     </div>
   );
@@ -508,7 +526,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   const listTop = PANEL_TOP + HERO_H + HERO_BAR_H + HEADER_H;
   const rowHeight = useMemo(() => {
     const avail = 1080 - listTop - BOTTOM_RESERVE;
-    return Math.max(34, Math.min(58, Math.floor(avail / Math.max(1, sortedTeams.length))));
+    return Math.max(34, Math.min(70, Math.floor(avail / Math.max(1, sortedTeams.length))));
   }, [listTop, sortedTeams.length]);
 
   const [transitionReady, setTransitionReady] = useState(false);
@@ -529,10 +547,18 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
 
   const topTeam = sortedTeams[0];
   const listTeams = showTop ? sortedTeams.slice(0, 1) : sortedTeams;
-  const listRowH = showTop ? 58 : rowHeight;
-  const statsH = showTop ? topStatsHeight(Math.min(4, leaderStats!.players.length)) : 0;
+  // #1 STATS keeps the panel exactly as tall as the full list: the leader's row
+  // stays at the same row height, the stats fill the other n-1 rows' space
+  // (floored so 1–3 team tests still get readable stats).
+  const listRowH = rowHeight;
+  const statsH = showTop
+    ? Math.max(
+        Math.max(0, sortedTeams.length - 1) * rowHeight,
+        Math.round(topStatsHeight(Math.min(4, leaderStats!.players.length)) * 0.6),
+      )
+    : 0;
   const panelH = HERO_H + HERO_BAR_H + HEADER_H + listTeams.length * listRowH + statsH + LEGEND_H;
-  const head: React.CSSProperties = { fontFamily: FONT, fontSize: 27, color: '#111', letterSpacing: '0.06em', textAlign: 'center', flex: 'none', lineHeight: 1 };
+  const head: React.CSSProperties = { fontFamily: FONT, fontSize: 22, color: '#111', letterSpacing: '0.06em', textAlign: 'center', flex: 'none', lineHeight: 1 };
 
   return (
     <T10Context.Provider value={ctx}>
@@ -565,7 +591,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
                   />
                 ))}
               </div>
-              {showTop && <TopStatsBlock key={String(leader?.teamId ?? leader?._id)} stats={leaderStats!} />}
+              {showTop && <TopStatsBlock key={String(leader?.teamId ?? leader?._id)} stats={leaderStats!} height={statsH} />}
               <div
                 style={{
                   height: LEGEND_H, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: isRondo ? 14 : 20,

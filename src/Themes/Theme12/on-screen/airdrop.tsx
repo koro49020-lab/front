@@ -232,8 +232,8 @@ const ForestDefs = () => {
 };
 
 const LeafShape = ({ tone, vein = true }: { tone: Tone; vein?: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const c = toneOf(pal, tone);
   return (
     <>
@@ -340,9 +340,9 @@ function buildVine(h: number) {
 const TENDRIL = 'M0,0 c0,-12 12,-19 19,-12 c6,6 0,14 -6,10 c-4,-3 -2,-8 2,-6';
 
 const VineLayer = ({ h, on, front }: { h: number; on: boolean; front: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
   const vine = useMemo(() => buildVine(h), [h]);
+  if (PMGC_PLAIN) return null;
   const inD = (i: number) => i * SEG_MS;
   const outD = (i: number) => (vine.n - i) * 22;
   const PAD = 50;
@@ -381,8 +381,8 @@ const VineLayer = ({ h, on, front }: { h: number; on: boolean; front: boolean })
 
 /** Leading edge of a wipe: a vertical stem with leaves fanning off it. */
 const LeafFringe = ({ h, tone }: { h: number; tone: Tone }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const n = Math.max(3, Math.round(h / 30));
   return (
     <svg width={40} height={h + 16} viewBox={`-20 -8 40 ${h + 16}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>

@@ -245,8 +245,8 @@ const ForestDefs = () => {
 };
 
 const LeafShape = ({ tone, vein = true }: { tone: Tone; vein?: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const c = toneOf(pal, tone);
   return (
     <>
@@ -302,8 +302,8 @@ const TOP_VINE = (() => {
 const TENDRIL = 'M0,0 c0,-12 12,-19 19,-12 c6,6 0,14 -6,10 c-4,-3 -2,-8 2,-6';
 
 const CardVine = ({ front }: { front: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   return (
     <svg
       className="up9-deco"
@@ -527,8 +527,8 @@ const WwcdView = ({ pct, fav }: { pct: number; fav: boolean }) => {
 
 /** Leading edge of the swap: a short stem with leaves fanning off it. */
 const SwapFringe = () => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   return (
     <svg width={32} height={SWAP_H + 12} viewBox={`-16 -6 32 ${SWAP_H + 12}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>
       <g filter={`url(#${gid}-shadow)`}>

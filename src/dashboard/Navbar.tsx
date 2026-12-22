@@ -72,6 +72,13 @@ type SaveToastKind = 'saved' | 'empty' | 'error';
 // (Flip to ['saved'] for success-only.)
 const SAVE_TOAST_ON: SaveToastKind[] = ['saved', 'empty', 'error'];
 
+// Why the server had nothing to save (POST /match/save-current `reason`).
+const SAVE_EMPTY_REASON: Record<string, string> = {
+  'no-selected-match': 'no match is selected in this round',
+  'no-live-snapshot': 'the server has no live data for this match: check that Fetch Data is on for it and the game feed is connected',
+  'no-matchdata-doc': 'this match has no match data record',
+};
+
 const SAVE_TOAST_MSG: Record<SaveToastKind, string> = {
   saved: "Data saved — full snapshot of every live team written to the database.",
   empty: 'Nothing to save yet — no live match data is streaming for this match.',
@@ -169,7 +176,8 @@ const Navbar: React.FC<NavbarProps> = memo(({
       const next: SaveState =
         res.data?.success ? (res.data.saved ? 'saved' : 'empty') : 'error';
       setSaveState(next);
-      showSaveToast(next);
+      const reason = next === 'empty' ? res.data?.reason : null;
+      showSaveToast(next, reason ? SAVE_EMPTY_REASON[reason] || reason : null);
     } catch (err: any) {
       const why = err?.response ? `${err.response.status}: ${err.response.data?.message || err.message}` : err?.message || null;
       console.error('SAVE DATA failed:', why, err);

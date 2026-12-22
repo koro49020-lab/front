@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaKey, FaUserEdit, FaFileCsv, FaMagic, FaCopy } from "react-icons/fa";
+import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaLink, FaUserEdit, FaFileCsv, FaMagic, FaCopy } from "react-icons/fa";
 import { parseSlotList, looksLikeCsv, teamMatchScore, pickAutoMatch, fallbackQuery } from "./slotListParser";
 import { useParams } from "react-router-dom";
 import Papa from "papaparse";
 import api from "../login/api.tsx";
 import { getOrFetch, setCache, removeCache, teamsListCacheKey } from "./cache";
-import { useTeamEditCodes, teamUpdateUrl } from "./teamEditCodes";
+import { useTeamEditLink } from "./teamEditCodes";
 import { flagCodeFromCell } from "../utils/countryFlags";
 import { countryFlagUrl, flagThumb, flagCodeFromUrl } from "../components/FlagPicker";
 
@@ -1286,45 +1286,21 @@ const SlotRow = React.memo(function SlotRow({
   );
 });
 
-// Copies a team's event code without showing it (the team uses it on the
-// public team page to send changes for approval).
-const CopyCodeButton: React.FC<{ code?: string; teamTag?: string }> = ({ code, teamTag }) => {
-  const [copied, setCopied] = useState(false);
-  if (!code) return null;
-  return (
-    <button
-      type="button"
-      className={`gx-row-ic${copied ? ' copied' : ''}`}
-      title={copied ? 'Event code copied' : `Copy ${teamTag || 'this team'}'s event code (for ${teamUpdateUrl()})`}
-      aria-label="Copy event code"
-      onClick={e => {
-        e.stopPropagation();
-        void navigator.clipboard.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});
-      }}
-    >
-      {copied ? <FaCheck size={10} /> : <FaKey size={10} />}
-    </button>
-  );
-};
-
 const GroupCard = React.memo(function GroupCard({
-  group, isExpanded, onToggleExpand, onEdit, onUpdateCsv, onDelete, codes, onEditTeam,
+  group, isExpanded, onToggleExpand, onEdit, onUpdateCsv, onDelete, linkUrl, onEditTeam,
 }: {
   group: Group; isExpanded: boolean; onToggleExpand: (id: string) => void; onEdit: (g: Group) => void; onDelete: (id: string) => void;
   onUpdateCsv: (g: Group) => void;
-  codes: Map<string, string>;
+  linkUrl: string | null;
   onEditTeam: (teamId: string) => void;
 }) {
   const sorted = useMemo(() => [...(group.slots || [])].sort((a, b) => a.slot - b.slot), [group.slots]);
-  // Every team's event code in one go, slot order, ready to paste into a chat:
-  // "Slot 3 · TAG · Team name: CODE", with the public page link on top.
+  // The account's team-update link (same for every team and group): teams
+  // find their own team there, or ask for a new one, and send changes.
   const [allCopied, setAllCopied] = useState<'ok' | 'none' | null>(null);
   const copyAllCodes = () => {
-    const lines = sorted
-      .filter(s => s.team?._id && codes.get(String(s.team._id)))
-      .map(s => `Slot ${s.slot} · ${s.team.teamTag} · ${s.team.teamFullName}: ${codes.get(String(s.team._id))}`);
-    if (!lines.length) { setAllCopied('none'); setTimeout(() => setAllCopied(null), 1800); return; }
-    const text = [`${group.groupName} — event codes (update your team at ${teamUpdateUrl()})`, ...lines].join('\n');
+    if (!linkUrl) { setAllCopied('none'); setTimeout(() => setAllCopied(null), 1800); return; }
+    const text = `Update your team (name, tag, logo, flag, players, photos) here: ${linkUrl}`;
     void navigator.clipboard.writeText(text)
       .then(() => { setAllCopied('ok'); setTimeout(() => setAllCopied(null), 1800); })
       .catch(() => {});
@@ -1339,10 +1315,10 @@ const GroupCard = React.memo(function GroupCard({
           <button className="gx-group-ic"
             onClick={e => { e.stopPropagation(); copyAllCodes(); }}
             onMouseDown={e => e.preventDefault()}
-            title={allCopied === 'ok' ? 'All event codes copied' : allCopied === 'none' ? 'No event codes yet (needs the latest backend)' : "Copy every team's event code in this group"}
-            aria-label="Copy all event codes"
+            title={allCopied === 'ok' ? 'Team update link copied' : allCopied === 'none' ? 'No link yet (needs the latest backend)' : 'Copy the team update link: teams find their team (no group needed) and send changes for your approval'}
+            aria-label="Copy team update link"
             style={allCopied === 'ok' ? { borderColor: '#4ADE80' } : allCopied === 'none' ? { borderColor: '#E11D2E' } : undefined}>
-            {allCopied === 'ok' ? <FaCheck color="#4ADE80" size={11} /> : <FaKey color="#93959C" size={11} />}
+            {allCopied === 'ok' ? <FaCheck color="#4ADE80" size={11} /> : <FaLink color="#93959C" size={11} />}
           </button>
           <button className="gx-group-ic gx-group-ic-e"
             onClick={e => { e.stopPropagation(); onEdit(group); }}
@@ -1389,7 +1365,6 @@ const GroupCard = React.memo(function GroupCard({
                     <FaUserEdit size={10} />
                   </button>
                 )}
-                <CopyCodeButton code={slot.team?._id ? codes.get(String(slot.team._id)) : undefined} teamTag={slot.team?.teamTag} />
               </div>
               {idx < sorted.length - 1 && <div style={{ height: 1, background: 'rgba(225,29,46,0.08)', margin: '0 4px' }} />}
             </React.Fragment>
@@ -1437,8 +1412,11 @@ const BulkAddModal: React.FC<{
   const [applied, setApplied] = useState(false);
 
   // The pasted flag becomes the team's own flag (Teams page, every group,
-  // already-created matches — PUT /teams/:id re-syncs those). Each country is
-  // uploaded to our Cloudinary once; a team already on that flag is skipped.
+  // already-created matches — the server re-syncs those once per group). Each
+  // country is uploaded to our Cloudinary once; a team already on that flag
+  // is skipped. All flags go in ONE request (POST /teams/bulk-flags): a PUT
+  // per team used to start a full match re-sync per team and could take the
+  // server down mid-paste.
   const applyFlags = useCallback(async (entries: { team: Team; flag: string | null }[]): Promise<string[]> => {
     const todo = entries.filter((e): e is { team: Team; flag: string } => !!e.flag);
     if (!todo.length) return [];
@@ -1448,9 +1426,13 @@ const BulkAddModal: React.FC<{
     const setFlags: Record<string, string> = {};
     try {
       const urls = new Map<string, string>();
-      for (const code of Array.from(new Set(todo.map(e => e.flag)))) {
-        try { urls.set(code, await countryFlagUrl(code)); }
-        catch { errors.push(`Could not get the ${code.toUpperCase()} flag picture`); }
+      const codes = Array.from(new Set(todo.map(e => e.flag)));
+      // A few countries at a time (each new one is an image upload).
+      for (let k = 0; k < codes.length; k += 4) {
+        await Promise.all(codes.slice(k, k + 4).map(async (code) => {
+          try { urls.set(code, await countryFlagUrl(code)); }
+          catch { errors.push(`Could not get the ${code.toUpperCase()} flag picture`); }
+        }));
       }
       const seen = new Set<string>();
       const jobs = todo.filter(e => {
@@ -1459,20 +1441,29 @@ const BulkAddModal: React.FC<{
         // Already this country's flag (any upload of it): keep the team's own picture.
         return e.team.teamFlag !== urls.get(e.flag) && flagCodeFromUrl(e.team.teamFlag) !== e.flag;
       });
-      // A few at a time: each save re-syncs that team's matches on the server.
-      for (let k = 0; k < jobs.length; k += 4) {
-        const done = await Promise.all(jobs.slice(k, k + 4).map(async ({ team, flag }) => {
-          try {
-            await api.put(`/teams/${team._id}`, { teamFlag: urls.get(flag) });
-            team.teamFlag = urls.get(flag);
+      if (jobs.length) {
+        const label = (t: Team) => `${t.teamFullName} [${t.teamTag}]`;
+        try {
+          const res = await api.post('/teams/bulk-flags', {
+            items: jobs.map(({ team, flag }) => ({ id: team._id, teamFlag: urls.get(flag) })),
+          });
+          const byId = new Map(jobs.map(j => [j.team._id, j.team]));
+          for (const u of (res.data?.updated || []) as { id: string; teamFlag: string }[]) {
+            const team = byId.get(u.id);
+            if (!team) continue;
+            team.teamFlag = u.teamFlag;
             removeCache(`cache:v1:teams:byId:${team._id}`, 'session');
-            setFlags[team._id] = urls.get(flag)!;
-            return null;
-          } catch (err: any) {
-            return `${team.teamFullName} [${team.teamTag}]: flag not saved — ${err?.response?.data?.error || 'failed'}`;
+            setFlags[team._id] = u.teamFlag;
+            changed++;
           }
-        }));
-        for (const e of done) { if (e) errors.push(e); else changed++; }
+          for (const f of (res.data?.failed || []) as { id: string; reason: string }[]) {
+            const team = byId.get(f.id);
+            errors.push(`${team ? label(team) : f.id}: flag not saved — ${f.reason}`);
+          }
+        } catch (err: any) {
+          const why = err?.response?.data?.error || (err?.response ? `server error ${err.response.status}` : 'server not reachable');
+          for (const { team } of jobs) errors.push(`${label(team)}: flag not saved — ${why}`);
+        }
       }
     } finally {
       setSettingFlags(false);
@@ -2037,12 +2028,8 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
     [teams, selectedTeamsCache]
   );
 
-  // Event codes (copy button per team) — reloaded when the groups' teams change.
-  const groupsTeamsKey = useMemo(
-    () => groups.map(g => (g.slots || []).map(s => s.team?._id).join(",")).join("|"),
-    [groups]
-  );
-  const editCodes = useTeamEditCodes(tournamentId, groupsTeamsKey);
+  // The account's team-update link (copy button on each group card).
+  const editLink = useTeamEditLink(true);
 
   // Quick team edit / create without leaving the group (TeamFormStandalone).
   // { teamId: null } = a new team, added to the selection once saved.
@@ -2608,7 +2595,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
                   onEdit={openFormForEditGroup}
                   onUpdateCsv={openUpdateFromCsv}
                   onDelete={handleDeleteGroup}
-                  codes={editCodes.codes}
+                  linkUrl={editLink.url}
                   onEditTeam={openTeamEditor}
                 />
               ))}

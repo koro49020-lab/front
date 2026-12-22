@@ -364,8 +364,8 @@ const ForestDefs = () => {
 };
 
 const LeafShape = ({ tone, vein = true }: { tone: Tone; vein?: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const c = toneOf(pal, tone);
   return (
     <>
@@ -413,8 +413,8 @@ type Dir = 'up' | 'fromLeft' | 'fromRight';
 const CLOSED: Record<Dir, string> = { up: 'inset(100% 0 0 0)', fromLeft: 'inset(0 100% 0 0)', fromRight: 'inset(0 0 0 100%)' };
 
 const FringeH = ({ w, tone }: { w: number; tone: Tone }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const n = Math.max(4, Math.round(w / 40));
   return (
     <svg width={w} height={30} viewBox={`0 -15 ${w} 30`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>
@@ -434,8 +434,8 @@ const FringeH = ({ w, tone }: { w: number; tone: Tone }) => {
   );
 };
 const FringeV = ({ h, tone }: { h: number; tone: Tone }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const n = Math.max(3, Math.round(h / 32));
   return (
     <svg width={40} height={h + 16} viewBox={`-20 -8 40 ${h + 16}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>
@@ -537,10 +537,10 @@ const FOREST_LAYERS = [
 ];
 
 const Forest: React.FC<{ run: number }> = ({ run }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
   const on = useAfter(T_FOREST, run);
   const flies = useAfter(T_FLIES, run);
+  if (PMGC_PLAIN) return null;
   const ops = [0.6, 0.95, 1];
   // only behind the players: fade out well inside the box's width
   const fade = `linear-gradient(90deg, transparent ${CX - 470}px, #000 ${CX - 330}px, #000 ${CX + 330}px, transparent ${CX + 470}px)`;
@@ -672,7 +672,6 @@ const FALL = Array.from({ length: 38 }, (_, i) => ({
 }));
 const FALL_H = BOX.y + 10;
 const FallLeaf: React.FC<{ d: (typeof FALL)[number]; on: boolean }> = ({ d, on }) => {
-  if (PMGC_PLAIN) return null;
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -689,6 +688,7 @@ const FallLeaf: React.FC<{ d: (typeof FALL)[number]; on: boolean }> = ({ d, on }
     );
     return () => a.cancel();
   }, [on, d]);
+  if (PMGC_PLAIN) return null;
   return (
     <svg ref={ref} width={44 * d.s} height={30 * d.s} viewBox="-2 -15 44 30" style={{ position: 'absolute', left: d.x, top: 0, opacity: 0, overflow: 'visible', filter: 'drop-shadow(0 3px 3px rgba(0,0,0,.45))' }} aria-hidden>
       <LeafShape tone={d.t} />
@@ -703,7 +703,6 @@ const BURST = Array.from({ length: 18 }, (_, i) => {
   return { a, d, s: 0.7 + ((i * 7) % 5) * 0.1, spin: (i % 2 ? 1 : -1) * (200 + ((i * 41) % 260)), t: (['P', 'S', 'M'] as Tone[])[i % 3] };
 });
 const BurstLeaf: React.FC<{ b: (typeof BURST)[number]; on: boolean; delay: number }> = ({ b, on, delay }) => {
-  if (PMGC_PLAIN) return null;
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -721,6 +720,7 @@ const BurstLeaf: React.FC<{ b: (typeof BURST)[number]; on: boolean; delay: numbe
     );
     return () => a.cancel();
   }, [on, b, delay]);
+  if (PMGC_PLAIN) return null;
   return (
     <svg ref={ref} width={44 * b.s} height={30 * b.s} viewBox="-2 -15 44 30" style={{ position: 'absolute', left: CX - 20, top: BOX.y - 120, opacity: 0, overflow: 'visible' }} aria-hidden>
       <LeafShape tone={b.t} />
@@ -812,7 +812,6 @@ const SWIRL = Array.from({ length: 28 }, (_, i) => {
   return { a0, r: 520 + rand(i, 31) * 520, s: 0.7 + rand(i, 32) * 0.7, spin: 540 + rand(i, 33) * 360, t: (['P', 'S', 'M'] as Tone[])[i % 3], delay: Math.round(rand(i, 34) * S(250)) };
 });
 const SwirlLeaf: React.FC<{ w: (typeof SWIRL)[number]; on: boolean }> = ({ w, on }) => {
-  if (PMGC_PLAIN) return null;
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -832,6 +831,7 @@ const SwirlLeaf: React.FC<{ w: (typeof SWIRL)[number]; on: boolean }> = ({ w, on
     );
     return () => a.cancel();
   }, [on, w]);
+  if (PMGC_PLAIN) return null;
   return (
     <svg ref={ref} width={44 * w.s} height={30 * w.s} viewBox="-2 -15 44 30" style={{ position: 'absolute', left: CX - 20, top: FOREST_BASE - 300, opacity: 0, overflow: 'visible', filter: 'drop-shadow(0 3px 3px rgba(0,0,0,.4))' }} aria-hidden>
       <LeafShape tone={w.t} />
@@ -1367,8 +1367,8 @@ const PANEL_VINE = (() => {
 })();
 
 const PanelVine: React.FC<{ on: boolean; front: boolean }> = ({ on, front }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   return (
     <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none', zIndex: front ? 5 : 3 }} aria-hidden>
       <g filter={`url(#${gid}-shadow)`}>

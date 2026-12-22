@@ -100,9 +100,11 @@ interface Props {
   onPicked: (url: string, country: FlagEntry) => void;
   /** Optional: offer "upload my own picture" (opens the normal file upload). */
   onUploadOwn?: () => void;
+  /** Only choose a country: nothing is uploaded, onPicked gets the flagcdn picture. */
+  codeOnly?: boolean;
 }
 
-const FlagPicker: React.FC<Props> = ({ open, onClose, onPicked, onUploadOwn }) => {
+const FlagPicker: React.FC<Props> = ({ open, onClose, onPicked, onUploadOwn, codeOnly }) => {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +134,7 @@ const FlagPicker: React.FC<Props> = ({ open, onClose, onPicked, onUploadOwn }) =
 
   const pick = async (f: FlagEntry) => {
     if (busy) return;
+    if (codeOnly) { onPicked(flagThumb(f.code), f); onClose(); return; }
     setBusy(f.code); setError(null);
     try {
       // Reuses this country's earlier upload, and remembers which country the URL is.

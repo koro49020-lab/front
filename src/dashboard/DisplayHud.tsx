@@ -11,6 +11,8 @@ import { ImportThemeDialog } from '../graphics/editor/ImportThemeDialog.tsx';
 import { parseOverlaySync, type OverlaySyncTarget } from './overlaySync.ts';
 import { rankingPageCount, type RankingView } from '../Themes/shared/hooks/rankingPager.ts';
 import { useAllowedThemes } from './useAllowedThemes.ts';
+import ObsScenesModal, { type ObsPickGroup } from './ObsScenesModal.tsx';
+import type { ObsSceneItem } from './obsScript.ts';
 import {
   FaSearch,
   FaBroadcastTower, FaCalendarAlt, FaExternalLinkAlt, FaCheckCircle, FaPencilRuler, FaLink, FaCheck, FaFileImport, FaSyncAlt,
@@ -1312,6 +1314,12 @@ const DisplayHud: React.FC = () => {
       if (permanentOn) return layoutOverlayUrl(slot.publicId, { k: syncKey });
       return tournamentId && roundId ? layoutOverlayUrl(slot.publicId, { t: tournamentId, r: roundId, m: liveMatchId }) : null;
     }
+    return builtInLinkFor(groupId, viewKey, theme);
+  };
+
+  // A built-in theme's link for one view, in the theme given (the OBS scene
+  // plan picks a theme per overlay).
+  const builtInLinkFor = (groupId: string, viewKey: string, theme: string): string | null => {
     const view = groupId === 'schedule' ? (viewKey === '__highlight' ? 'HighlightSchedule' : 'Schedule') : viewKey;
     if (permanentOn) {
       return overlayUrl(`/public/live/${syncKey}?theme=${encodeURIComponent(theme)}&view=${encodeURIComponent(view)}&followSelected=true`);
@@ -1323,6 +1331,32 @@ const DisplayHud: React.FC = () => {
     if (!liveMatchId) return null;
     return overlayUrl(`/public/tournament/${tournamentId}/round/${roundId}/match/${liveMatchId}?theme=${encodeURIComponent(theme)}&view=${encodeURIComponent(view)}&followSelected=true`);
   };
+
+  // ── OBS scenes (scene plan + Lua script, ObsScenesModal) ─────────────────
+  const [obsOpen, setObsOpen] = useState(false);
+  // /displayhud?obsScenes=<tournamentId> opens that tournament's plan.
+  const obsParamDone = useRef(false);
+  useEffect(() => {
+    if (obsParamDone.current) return;
+    obsParamDone.current = true;
+    const tid = new URLSearchParams(window.location.search).get('obsScenes');
+    if (!tid || !/^[a-f0-9]{24}$/i.test(tid)) return;
+    if (tid !== tournamentId) handleTournamentChange(tid);
+    setObsOpen(true);
+  }, [tournamentId, handleTournamentChange]);
+  const obsGroups = useMemo<ObsPickGroup[]>(() => [
+    ...VIEW_GROUPS.map(g => ({ id: g.id, label: g.label, views: g.views })),
+    { id: OBSERVER_GROUP.id, label: OBSERVER_GROUP.label, views: OBSERVER_GROUP.views, themeless: true },
+  ], []);
+  const obsLinkOf = (item: ObsSceneItem): string | null =>
+    item.groupId === OBSERVER_GROUP.id
+      ? linkFor(item.groupId, item.viewKey)
+      : builtInLinkFor(item.groupId, item.viewKey, item.theme || defaultTheme);
+  // A stable identity per state the links depend on, so the modal's plan
+  // memo only rebuilds when a link can change.
+  const obsLinkKey = `${permanentOn}|${syncKey}|${tournamentId}|${roundId}|${liveMatchId}|${schedMatchIds.join(',')}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const obsLinkOfStable = useCallback(obsLinkOf, [obsLinkKey]);
 
   const openDataLink = () => {
     if (!liveMatchId) return;
@@ -1973,6 +2007,14 @@ const DisplayHud: React.FC = () => {
                           <FaPencilRuler size={12} /> DESIGNER
                         </button>
                         <button
+                          className="hd-data-link-btn"
+                          onClick={() => setObsOpen(true)}
+                          disabled={!tournamentId}
+                          title="Plan OBS scenes for this tournament and download a script that builds them in OBS"
+                        >
+                          OBS SCENES
+                        </button>
+                        <button
                           type="button"
                           role="switch"
                           aria-checked={permanentOn}
@@ -2143,6 +2185,19 @@ const DisplayHud: React.FC = () => {
           jsonData={dataLinkJsonData}
           jsonError={dataLinkJsonError}
           onShowJson={showDataLinkJson}
+        />
+      )}
+      {obsOpen && tournamentId && (
+        <ObsScenesModal
+          key={tournamentId}
+          tournamentId={tournamentId}
+          tournamentName={selectedTournamentName}
+          groups={obsGroups}
+          themes={builtinThemes}
+          defaultTheme={builtInTheme ? theme : defaultTheme}
+          permanentOn={permanentOn}
+          linkOf={obsLinkOfStable}
+          onClose={() => setObsOpen(false)}
         />
       )}
       {importOpen && <ImportThemeDialog onClose={() => setImportOpen(false)} onImported={onThemeImported} />}

@@ -141,9 +141,12 @@ export function Title({
   );
 }
 
-/** Player photo with the dimmed black fade over its lower part. */
-export function Photo({ url, dim = 0.85, style, on = true, delay = 0, grey = false }: {
-  url?: string; dim?: number; style?: React.CSSProperties; on?: boolean; delay?: number; grey?: boolean;
+/** Player photo with the dimmed black fade over its lower part (`fade={false}`
+ *  leaves it out). `fit="contain"` shows the whole picture inside the box
+ *  (standing on its bottom edge) instead of filling the box and cutting the
+ *  rest off. */
+export function Photo({ url, dim = 0.85, style, on = true, delay = 0, grey = false, fit = 'cover', fade = true }: {
+  url?: string; dim?: number; style?: React.CSSProperties; on?: boolean; delay?: number; grey?: boolean; fit?: 'cover' | 'contain'; fade?: boolean;
 }) {
   return (
     <div style={{ position: 'relative', overflow: 'hidden', ...style }}>
@@ -153,13 +156,13 @@ export function Photo({ url, dim = 0.85, style, on = true, delay = 0, grey = fal
         decoding="async"
         onError={(e) => { (e.target as HTMLImageElement).src = DEF_CHAR; }}
         style={{
-          position: 'absolute', left: 0, bottom: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center',
+          position: 'absolute', left: 0, bottom: 0, width: '100%', height: '100%', objectFit: fit, objectPosition: fit === 'contain' ? 'bottom center' : 'top center',
           filter: grey ? 'grayscale(1) brightness(.6)' : 'none',
           opacity: on ? 1 : 0, transform: on ? 'none' : 'translateY(36px)',
           transition: `opacity ${WIPE_MS}ms ${EASE} ${delay}ms, transform ${WIPE_MS + 160}ms ${EASE} ${delay}ms`,
         }}
       />
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%', background: `linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,${dim}))`, pointerEvents: 'none' }} />
+      {fade && <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%', background: `linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,${dim}))`, pointerEvents: 'none' }} />}
     </div>
   );
 }

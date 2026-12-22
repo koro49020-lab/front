@@ -325,8 +325,8 @@ const ForestDefs = () => {
 };
 
 const LeafShape = ({ tone, vein = true }: { tone: Tone; vein?: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const c = toneOf(pal, tone);
   return (
     <>
@@ -465,8 +465,8 @@ const CROWN: { r: number; s: number; tone: Tone }[] = [
 
 /** Vine layer: `front` draws the in-front pieces, leaves, crown; otherwise the behind pieces. */
 const VineLayer = ({ on, front }: { on: boolean; front: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const inDelay = (i: number) => i * SEG_MS;
   const outDelay = (i: number) => (N_SEGS - i) * 35;
   const crownIn = CROWN_AT * SEG_MS + 120;
@@ -712,8 +712,8 @@ const MilestoneCard: React.FC<{ data: Shown }> = ({ data }) => {
    Wipe layer — GROWS from the bottom; a fringe of leaves rides its top edge
    ───────────────────────────────────────────── */
 const LeafFringe = ({ tone }: { tone: Tone }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const n = 9;
   return (
     <svg width={CARD_W} height={30} viewBox={`0 -15 ${CARD_W} 30`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>

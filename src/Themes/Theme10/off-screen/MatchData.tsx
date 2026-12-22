@@ -17,7 +17,7 @@ import { rankingPageCount, useRankingPager } from '../../shared/hooks/rankingPag
 import { usePalette, type Palette } from '../shell';
 import {
   Title, Photo, Stage, Slab, TeamMark, useAfter, useSteps, useCountUp, demoTeams, num,
-  FONT, TEXT_SHADOW, EASE, type RoundLike, type MatchLike,
+  FONT, TEXT_SHADOW, EASE, Squeeze, fit, type RoundLike, type MatchLike,
 } from '../kit';
 
 interface Props {
@@ -30,6 +30,40 @@ interface Props {
 
 const PER_PAGE = 8;
 const LEFT_W = 800;
+/** The #1 panel's player photos: a 2×2 grid filling the panel from its top
+ *  down to the "#1 [logo]" line (which sits 220 px up, ~130 px tall). */
+const PHOTO = { left: 20, top: 20, bottom: 370, gap: 10 };
+const PHOTO_W = (LEFT_W - PHOTO.left * 2 - PHOTO.gap) / 2;
+const PHOTO_H = (1080 - PHOTO.top - PHOTO.bottom - PHOTO.gap) / 2;
+/** Each player card: a faded black-and-white backdrop with two cut corners,
+ *  the full picture standing on a name strip. */
+const CARD = { cut: 30, nameH: 48 };
+const CARD_CLIP = `polygon(0 0, calc(100% - ${CARD.cut}px) 0, 100% ${CARD.cut}px, 100% 100%, ${CARD.cut}px 100%, 0 calc(100% - ${CARD.cut}px))`;
+const CARD_BG = 'linear-gradient(165deg, rgba(255,255,255,.78) 0%, rgba(170,170,170,.45) 35%, rgba(40,40,40,.55) 70%, rgba(0,0,0,.9) 100%)';
+
+/** One #1 player: backdrop, full picture, name. */
+const PlayerCard = ({ p, on, delay, style }: { p: any; on: boolean; delay: number; style: React.CSSProperties }) => {
+  const name = String(p?.playerName ?? '');
+  return (
+    <div
+      style={{
+        position: 'absolute', clipPath: CARD_CLIP, background: CARD_BG, ...style,
+        opacity: on ? 1 : 0, transition: `opacity 400ms ${EASE} ${delay}ms`,
+      }}
+    >
+      <Photo url={p?.picUrl} on={on} delay={delay} fit='contain' fade={false} style={{ position: 'absolute', left: 0, right: 0, top: 6, bottom: CARD.nameH }} />
+      <div
+        style={{
+          position: 'absolute', left: 0, right: 0, bottom: 0, height: CARD.nameH, background: '#000',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: `0 ${CARD.cut + 8}px`, boxSizing: 'border-box',
+        }}
+      >
+        <Squeeze origin='center' style={{ fontFamily: FONT, fontSize: fit(name, 34, 14), color: '#fff', lineHeight: 1, letterSpacing: '0.03em' }}>{name}</Squeeze>
+      </div>
+    </div>
+  );
+};
+
 const TABLE = { left: 870, top: 330, w: 980, rowH: 74, headH: 44 };
 const COLS = { rank: 110, place: 170, elims: 150, total: 170 };
 
@@ -50,18 +84,21 @@ export const LeaderPanel = ({ team, stats, pal, run }: { team: any; stats: { lab
   const players: any[] = (team?.players || []).slice(0, 4);
   return (
     <Slab w={LEFT_W} h={1080} s={s} offset={0} bg={`linear-gradient(170deg, #0b0d18 0%, ${pal.dark} 70%, ${pal.block} 130%)`} style={{ left: 0, top: 0 }}>
-      {/* roster order, staggered like a team photo */}
+      {/* roster order, 2×2 cards above the #1 line */}
       {players.map((p, i) => (
-        <Photo
+        <PlayerCard
           key={p._id ?? i}
-          url={p.picUrl}
+          p={p}
           on={s[2]}
           delay={i * 110}
-          dim={0.7}
-          style={{ position: 'absolute', left: 20 + i * 180, bottom: 330 - (i % 2) * 40, width: 300, height: 600, zIndex: i % 2 ? 1 : 2 }}
+          style={{
+            left: PHOTO.left + (i % 2) * (PHOTO_W + PHOTO.gap),
+            top: PHOTO.top + Math.floor(i / 2) * (PHOTO_H + PHOTO.gap),
+            width: PHOTO_W,
+            height: PHOTO_H,
+          }}
         />
       ))}
-      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 420, background: 'linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.85) 45%)' }} />
       <div style={{ position: 'absolute', left: 60, bottom: 220, display: 'flex', alignItems: 'center', gap: 26 }}>
         <span style={{ fontSize: 150, lineHeight: 0.8, color: '#fff', textShadow: TEXT_SHADOW, fontStyle: 'italic' }}>#1</span>
         <TeamMark logo={team?.teamLogo} flag={team?.teamFlag} tag={team?.teamTag} size={96} font={84} />

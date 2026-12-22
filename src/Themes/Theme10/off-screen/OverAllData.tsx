@@ -35,7 +35,9 @@ interface Props {
 
 const PER_PAGE = 8;
 const MAX_COLS = 8;
-const BAND = { left: 120, top: 270, w: 1680, h: 200 };
+const BAND = { left: 120, top: 260, w: 1680, h: 220 };
+/** #1 band photos: space left above the heads, and each photo's size. */
+const PHOTO = { gapTop: 20, w: 190, step: 132, left: 215 };
 
 const keyOf = (t: any) => String(t?.teamId ?? t?._id ?? '');
 
@@ -59,7 +61,7 @@ const OverAllData: React.FC<Props> = ({ tournament, round, match, overallData, m
   const cols = real.length ? columns : demo ? demoMds.map((md) => ({ m: { matchNo: md.matchNo }, md })) : [];
 
   const pages = rankingPageCount('Theme10', 'OverAllData', rows.length);
-  const page = useRankingPager('OverAllData', pages, 10_000);
+  const page = useRankingPager('OverAllData', pages, 15_000);
   const pageRows = rows.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
   const leader = rows[0];
 
@@ -90,8 +92,8 @@ const OverAllData: React.FC<Props> = ({ tournament, round, match, overallData, m
   const total = useCountUp(num(leader?.totalScore), totalOn, 1100);
 
   const colW = Math.max(62, Math.min(100, Math.floor(620 / Math.max(1, cols.length))));
-  const widths = [...cols.map(() => colW), 120, 120, 160];
-  const heads = [...cols.map((c: any) => `M${num(c.m.matchNo ?? c.m._matchNo)}`), 'PLACE', 'ELIMS', 'TOTAL PTS'];
+  const widths = [...cols.map(() => colW), 110, 120, 120, 160];
+  const heads = [...cols.map((c: any) => `M${num(c.m.matchNo ?? c.m._matchNo)}`), 'WWCD', 'PLACE', 'ELIMS', 'TOTAL PTS'];
 
   return (
     <Stage pal={pal} onPreview={() => { if (!real.length) setDemo(true); setRun((r) => r + 1); }}>
@@ -103,9 +105,9 @@ const OverAllData: React.FC<Props> = ({ tournament, round, match, overallData, m
         <Slab w={BAND.w} h={BAND.h} s={s} bg={`linear-gradient(90deg, ${pal.dark} 0%, ${pal.block} 55%, ${pal.dark} 100%)`} style={{ left: BAND.left, top: BAND.top }}>
           <span style={{ position: 'absolute', left: 40, top: 40, fontSize: 130, lineHeight: 1, color: '#fff', fontStyle: 'italic', textShadow: TEXT_SHADOW }}>#1</span>
           {(leaderTeam?.players || []).slice(0, 4).map((p: any, i: number) => (
-            <Photo key={p._id ?? i} url={p.picUrl} on={s[2]} delay={i * 100} dim={0.6} style={{ position: 'absolute', left: 220 + i * 120, bottom: 0, width: 170, height: BAND.h + 30 }} />
+            <Photo key={p._id ?? i} url={p.picUrl} on={s[2]} delay={i * 100} fade={false} style={{ position: 'absolute', left: PHOTO.left + i * PHOTO.step, bottom: 0, width: PHOTO.w, height: BAND.h - PHOTO.gapTop }} />
           ))}
-          <div style={{ position: 'absolute', left: 760, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>
+          <div style={{ position: 'absolute', left: PHOTO.left + 3 * PHOTO.step + PHOTO.w + 30, top: 0, bottom: 0, display: 'flex', alignItems: 'center' }}>
             <TeamMark logo={leader.teamLogo} flag={leader.teamFlag} tag={leader.teamTag} size={110} font={100} />
           </div>
           <div style={{ position: 'absolute', right: 50, top: 0, bottom: 0, display: 'flex', alignItems: 'center', gap: 22, color: '#fff', textShadow: TEXT_SHADOW }}>
@@ -120,7 +122,7 @@ const OverAllData: React.FC<Props> = ({ tournament, round, match, overallData, m
           pal={pal}
           run={key}
           left={BAND.left}
-          top={BAND.top + BAND.h + 30}
+          top={BAND.top + BAND.h + 24}
           w={BAND.w}
           rowH={60}
           heads={heads}
@@ -132,7 +134,7 @@ const OverAllData: React.FC<Props> = ({ tournament, round, match, overallData, m
             rank: num(t.rank),
             change: t.rankChange ?? null,
             team: t,
-            cells: [...cols.map((c: any) => pointsIn(c.md, keyOf(t))), num(t.totalPlacePoints), num(t.totalKills), num(t.totalScore)],
+            cells: [...cols.map((c: any) => pointsIn(c.md, keyOf(t))), num(t.wwcd), num(t.totalPlacePoints), num(t.totalKills), num(t.totalScore)],
           }))}
         />
       )}

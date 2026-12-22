@@ -1,4 +1,5 @@
-// Event codes of a tournament's teams (backend publicTeams.controller.js).
+// Team-update link (one per account, useTeamEditLink) and the older per-team
+// event codes of a tournament (backend publicTeams.controller.js).
 // Owner only. The Groups page shows a copy button per team; the code itself is
 // never shown on screen. Each team uses its code on the public team page
 // (/team-update) to send changes for the owner to approve.
@@ -37,3 +38,29 @@ export function useTeamEditCodes(tournamentId: string | undefined, groupsKey: st
 
 /** The public page a team uses with its code. */
 export const teamUpdateUrl = () => `${window.location.origin}/team-update`;
+
+/** The account's team-update link (/team-update/<key>), loaded when `enabled`. */
+export function useTeamEditLink(enabled: boolean) {
+  const [key, setKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!enabled || key) return;
+    let live = true;
+    api.get('/team-edit-link')
+      .then(({ data }) => { if (live) { setKey(String(data?.key || '')); setError(null); } })
+      .catch((err: any) => { if (live) setError(err?.response?.status === 404 ? 'The team update link needs the latest backend.' : 'Could not load your team update link.'); });
+    return () => { live = false; };
+  }, [enabled, key]);
+
+  const regenerate = useCallback(async () => {
+    try {
+      const { data } = await api.post('/team-edit-link/regenerate');
+      setKey(String(data?.key || ''));
+    } catch {
+      setError('Could not make a new link.');
+    }
+  }, []);
+
+  return { key, url: key ? `${teamUpdateUrl()}/${key}` : null, error, regenerate };
+}

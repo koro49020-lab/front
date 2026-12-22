@@ -242,8 +242,8 @@ const ForestDefs = () => {
 };
 
 const LeafShape = ({ tone, vein = true }: { tone: Tone; vein?: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const c = toneOf(pal, tone);
   return (
     <>
@@ -291,8 +291,8 @@ type Dir = 'up' | 'fromLeft' | 'fromRight';
 const CLOSED: Record<Dir, string> = { up: 'inset(100% 0 0 0)', fromLeft: 'inset(0 100% 0 0)', fromRight: 'inset(0 0 0 100%)' };
 
 const FringeH = ({ w, tone }: { w: number; tone: Tone }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const n = Math.max(4, Math.round(w / 40));
   return (
     <svg width={w} height={30} viewBox={`0 -15 ${w} 30`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>
@@ -312,8 +312,8 @@ const FringeH = ({ w, tone }: { w: number; tone: Tone }) => {
   );
 };
 const FringeV = ({ h, tone }: { h: number; tone: Tone }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const n = Math.max(3, Math.round(h / 32));
   return (
     <svg width={40} height={h + 16} viewBox={`-20 -8 40 ${h + 16}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>
@@ -638,10 +638,10 @@ const rowVine = (x0: number, x1: number, y: number) => {
 };
 
 const RowVine: React.FC<{ x0: number; x1: number; y: number; at: number; run: number; front: boolean }> = ({ x0, x1, y, at, run, front }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
   const on = useAfter(at, run);
   const v = useMemo(() => rowVine(x0, x1, y), [x0, x1, y]);
+  if (PMGC_PLAIN) return null;
   const seg = ROW_VINE_MS / v.n;
   return (
     <svg width={1920} height={1080} viewBox="0 0 1920 1080" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none', zIndex: front ? 3 : 1 }} aria-hidden>

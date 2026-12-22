@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FaEdit, FaTrash, FaClock, FaMap, FaChevronRight, FaPlus, FaLock } from 'react-icons/fa';
@@ -362,6 +362,7 @@ const Match: React.FC = () => {
   const [newTime, setNewTime]           = useState<string>('00:00');
   const [newMap, setNewMap]             = useState<MapName | ''>('');
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [groupQuery, setGroupQuery]     = useState('');
   const [editMatchId, setEditMatchId]   = useState<string | null>(null);
   const [editMatchNo, setEditMatchNo]   = useState<number>(1);
   const [editTime, setEditTime]         = useState<string>('00:00');
@@ -431,7 +432,7 @@ const Match: React.FC = () => {
       setCache(`cache:v1:matches:${tournamentId}:${roundId}`, next, 'session');
       setNewMatchNo(newMatchNo + 1);
       setNewTime('00:00'); setNewMap(''); setSelectedGroupIds([]);
-      setShowAddForm(false);
+      setShowAddForm(false); setGroupQuery('');
       refreshMatchLimit(true); // keep the "used" count / banner current
     } catch (err: any) {
       // Server-side quota rejection ({ code: 'MATCH_LIMIT' }) flips the shared
@@ -500,6 +501,16 @@ const Match: React.FC = () => {
 
   const toggleGroup = (id: string) =>
     setSelectedGroupIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+
+  // Group picker search: by group name, or by a team name/tag inside it.
+  const shownGroups = useMemo(() => {
+    const q = groupQuery.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter(g =>
+      (g.groupName || '').toLowerCase().includes(q) ||
+      ((g as any).slots || []).some((s: any) =>
+        (s?.team?.teamFullName || '').toLowerCase().includes(q) || (s?.team?.teamTag || '').toLowerCase().includes(q)));
+  }, [groups, groupQuery]);
 
   // ── Loading / Error ──────────────────────────────────────────────────────────
   if (loading) return (
@@ -665,8 +676,28 @@ const Match: React.FC = () => {
                     {groups.length === 0 ? (
                       <div className="m-no-groups">No groups available</div>
                     ) : (
+                      <>
+                      {groups.length > 4 && (
+                        <input
+                          type="search"
+                          className="m-input"
+                          style={{ marginBottom: 8 }}
+                          value={groupQuery}
+                          onChange={e => setGroupQuery(e.target.value)}
+                          onKeyDown={e => {
+                            // Enter picks the only match instead of submitting the form.
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (shownGroups.length === 1) toggleGroup(shownGroups[0]._id);
+                            }
+                          }}
+                          placeholder="Search groups or teams…"
+                          aria-label="Search groups"
+                        />
+                      )}
                       <div className="m-groups-list">
-                        {groups.map(group => {
+                        {shownGroups.length === 0 && <div className="m-no-groups">No group matches "{groupQuery}"</div>}
+                        {shownGroups.map(group => {
                           const isActive = selectedGroupIds.includes(group._id);
                           return (
                             <div
@@ -681,6 +712,7 @@ const Match: React.FC = () => {
                           );
                         })}
                       </div>
+                      </>
                     )}
                   </div>
                 </div>

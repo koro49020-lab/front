@@ -58,6 +58,7 @@ function App() {
           <Route path="/tournaments/:tournamentId/rounds/:roundId/matches/:matchId" element={<MatchDataViewer />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/team-update" element={<TeamUpdate />} />
+          <Route path="/team-update/:key" element={<TeamUpdate />} />
           <Route path="/displayhud" element={<DisplayHud />} />
           <Route path="/manual-control/:tournamentId/:roundId/:matchId" element={<ManualControl />} />
           <Route path="/public/tournament/:tournamentId/round/:roundId/match/:matchId" element={<RelayGate><PublicThemeRenderer /></RelayGate>} />

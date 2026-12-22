@@ -4,8 +4,9 @@
 // as props. matchDatas are paired to matches by matchId (position only for
 // entries without one), the picks are DisplayHud's schedule selection.
 //
-//   [ 09:07     ][ MVP  (photo) ][ MVP …][ ERANGEL  ][ MIRAMAR ]
-//   [ NEXT MATCH][ TAG  NAME    ][      ][ MATCH 4  ][ MATCH 5 ]
+//   [ MVP  (photo) ][ MVP …][ ERANGEL  ][ MIRAMAR ]
+//   [ TAG  NAME    ][      ][ MATCH 4  ][ MATCH 5 ]
+// (The countdown / NEXT MATCH / DONE tile that used to lead the row was removed.)
 //
 // Played match cards follow DisplayHud's HIGHLIGHT switch:
 //   MVP    the match MVP (shared fragger score #1): photo, name, kills
@@ -15,7 +16,7 @@
 // slanted steps one after another, the photo rises, a light sweeps across the
 // next match now and then. W×H boxes under the canvas set the strip's real
 // size (shared fillGrid — the tiles stretch, they don't zoom).
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { computeMatchStandings, isMatchPlayed } from '../../shared/hooks/officialStandings';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { useHighlightMode } from '../../shared/hooks/logoFlagSwitch';
@@ -82,24 +83,6 @@ export function parseMatchTime(text: string | undefined, now = new Date()): numb
   return t.getTime();
 }
 
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-  const ss = String(s % 60).padStart(2, '0');
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-};
-
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
-
 /* ---------------- a tile ---------------- */
 const Tile = ({ order, run, pal, w, h, bg, children, glow }: {
   order: number; run: unknown; pal: Palette; w: number; h: number; bg: string; children: React.ReactNode; glow?: boolean;
@@ -121,26 +104,6 @@ const Tile = ({ order, run, pal, w, h, bg, children, glow }: {
         </div>
       </Slab>
     </div>
-  );
-};
-
-const NextTile = ({ next, pal, run, w, h }: { next: Match | null; pal: Palette; run: unknown; w: number; h: number }) => {
-  const target = parseMatchTime(next?.time);
-  const now = useNow(target != null);
-  const big = target != null ? clock(target - now) : next?.time ? String(next.time).toUpperCase() : next ? 'SOON' : 'DONE';
-  return (
-    <Tile order={0} run={run} pal={pal} w={w} h={h} bg={`linear-gradient(135deg, ${pal.block} 0%, ${pal.accent} 130%)`}>
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 14px' }}>
-        <div style={{ width: '100%', overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
-          <Squeeze origin="center" style={{ fontSize: fit(big, Math.round(h * 0.42), 5), color: '#fff', textShadow: TEXT_SHADOW, fontVariantNumeric: 'tabular-nums' }}>
-            <span key={big} style={{ display: 'inline-block', animation: target != null ? 't10HsTick 300ms ease' : undefined }}>{big}</span>
-          </Squeeze>
-        </div>
-        <span style={{ fontSize: Math.max(MIN_TEXT + 4, Math.round(h * 0.15)), color: '#fff', letterSpacing: '0.05em' }}>
-          {next ? 'NEXT MATCH' : 'ALL MATCHES PLAYED'}
-        </span>
-      </div>
-    </Tile>
   );
 };
 
@@ -256,8 +219,7 @@ const HighlightSchedule: React.FC<Props> = ({ tournament, matches: propMatches, 
   }), [list, demo, real.length]);
 
   const nextIdx = cards.findIndex((c) => !c.played);
-  const next = nextIdx >= 0 ? cards[nextIdx].m : null;
-  const count = cards.length + 1; // + the countdown tile
+  const count = cards.length;
   const fitBox: FillFit | null = box && cards.length ? fillGrid(count, TILE_W, TILE_H, GAP, box, 'horizontal') : null;
   const w = fitBox ? fitBox.innerW : TILE_W;
   const h = fitBox ? fitBox.innerH : TILE_H;
@@ -266,15 +228,12 @@ const HighlightSchedule: React.FC<Props> = ({ tournament, matches: propMatches, 
   const scale = Math.min(1, (1920 - LEFT * 2) / rowW);
   const runKey = `${run}-${mode}`;
 
-  const tiles = [
-    <NextTile key="next" next={next} pal={pal} run={runKey} w={w} h={h} />,
-    ...cards.map((c, i) => {
-      const order = i + 1;
-      if (!c.played) return <MapTile key={c.m._id} order={order} run={runKey} pal={pal} w={w} h={h} m={c.m} no={c.no} isNext={i === nextIdx} />;
-      if (mode === 'stats' || !c.mvp) return <WwcdTile key={c.m._id} order={order} run={runKey} pal={pal} w={w} h={h} team={c.wwcd} no={c.no} />;
-      return <MvpTile key={c.m._id} order={order} run={runKey} pal={pal} w={w} h={h} mvp={c.mvp} no={c.no} />;
-    }),
-  ];
+  const tiles = cards.map((c, i) => {
+    const order = i;
+    if (!c.played) return <MapTile key={c.m._id} order={order} run={runKey} pal={pal} w={w} h={h} m={c.m} no={c.no} isNext={i === nextIdx} />;
+    if (mode === 'stats' || !c.mvp) return <WwcdTile key={c.m._id} order={order} run={runKey} pal={pal} w={w} h={h} team={c.wwcd} no={c.no} />;
+    return <MvpTile key={c.m._id} order={order} run={runKey} pal={pal} w={w} h={h} mvp={c.mvp} no={c.no} />;
+  });
 
   return (
     <div ref={canvasRef} style={{ position: 'relative', width: 1920, height: 1080 }}>

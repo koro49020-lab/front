@@ -1,4 +1,4 @@
-// THEME10 UPPER — the four teams most likely to win, across the top.
+// THEME10 UPPER — the five teams most likely to win, across the top.
 // NOTE: PublicThemeRenderer owns the single socket; data from the shared
 // hooks: useSortedTeams 'live' (ranking, aliveCount), wwcdChance (WWCD %),
 // useLocalTeamThrowables (relay, by team slot).
@@ -25,7 +25,7 @@ interface UpperProps {
   matchData?: MatchData | null;
 }
 
-const TOP_N = 4;
+const TOP_N = 5;
 const CARD_W = 360;
 const GAP = 18;
 const TOP = 18;

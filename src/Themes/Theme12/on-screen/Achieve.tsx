@@ -376,8 +376,8 @@ const ForestDefs = () => {
 };
 
 const LeafShape = ({ tone, vein = true }: { tone: Tone; vein?: boolean }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const c = toneOf(pal, tone);
   return (
     <>
@@ -423,8 +423,8 @@ const Unfurl = ({ on, delay, children }: { on: boolean; delay: number; children:
    Sweep from the LEFT; a vertical leaf fringe rides the edge while it moves
    ───────────────────────────────────────────── */
 const LeafFringeV = ({ h, tone }: { h: number; tone: Tone }) => {
-  if (PMGC_PLAIN) return null;
   const { pal, gid } = useContext(ForestCtx);
+  if (PMGC_PLAIN) return null;
   const n = Math.max(3, Math.round(h / 32));
   return (
     <svg width={40} height={h + 16} viewBox={`-20 -8 40 ${h + 16}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden>
