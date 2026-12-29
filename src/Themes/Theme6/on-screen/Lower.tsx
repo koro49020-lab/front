@@ -1,4 +1,5 @@
 import React from "react";
+import { cdnImg } from '../../shared/cdnImage';
 
 // NOTE: This component was already props-driven — it never opened its own
 // socket connection. PublicThemeRenderer owns the single socket connection
@@ -62,7 +63,7 @@ export default function Lower({ tournament, round, match, totalMatches, matches 
 
     className="bg-[#1a1a1a] w-1/2 h-[130px] broder-3 border-white border-b ">
 
-<img src={tournament.torLogo} alt="" className="w-[323px] h-[130px] " />
+<img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="w-[323px] h-[130px] " />
 
     </div>
     <div

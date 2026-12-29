@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { buildOverallStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -231,7 +232,7 @@ const OverAllDataComponent: React.FC<OverAllDataProps> = ({
           >
             {tournament.torLogo ? (
               <img
-                src={tournament.torLogo}
+                src={cdnImg(tournament.torLogo, 'torLogo')}
                 alt=""
                 className="w-[96px] h-[96px] object-contain -ml-[14px]"
               />

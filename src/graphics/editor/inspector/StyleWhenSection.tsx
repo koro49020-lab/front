@@ -12,7 +12,8 @@ import type { BindingScope } from '../../bindings/resolve.ts';
 import { evaluateCondition } from '../../bindings/conditions.ts';
 import { defaultGradient } from '../gradient.ts';
 import { GradientEditor } from '../GradientEditor.tsx';
-import { Btn, Field, Grid2, NumberInput, Section, Select, TextInput } from '../ui.tsx';
+import { Btn, Field, Grid2, NumberInput, Select, TextInput } from '../ui.tsx';
+import { SectionWrap } from './chrome.tsx';
 import { StyleColorField } from './FillSection.tsx';
 
 type Edit = (field: string, fn: (e: LayoutElement) => LayoutElement, label?: string) => void;
@@ -44,12 +45,14 @@ export const STYLE_RULE_PRESETS: Array<{ label: string; rule: Rule; inList?: boo
   { label: 'Final circle (≤ 4 teams) → red', rule: { when: { path: 'live.aliveTeamsCount', op: 'lessOrEqual', value: 4 }, style: { fill: '#b91c1c' } } },
 ];
 
-export function StyleWhenSection({ el, edit, scope, renderCondition }: {
+export function StyleWhenSection({ el, edit, scope, renderCondition, renderActive }: {
   el: LayoutElement;
   edit: Edit;
   scope: BindingScope;
   /** The Inspector's condition editor (path picker + operator + value). */
   renderCondition(cond: Condition | undefined, onChange: (c: Condition | undefined) => void): React.ReactNode;
+  /** New shell: a small live "active now" badge (it follows engine data on its own). Default: evaluated here. */
+  renderActive?(when: Condition): React.ReactNode;
 }) {
   const rules = el.styleWhen || [];
   const inList = scope.item !== undefined;
@@ -70,14 +73,14 @@ export function StyleWhenSection({ el, edit, scope, renderCondition }: {
   const hasText = text || (TEXT_SHAPE_TYPES.includes(el.type) && (el.text != null || el.bind?.text != null));
 
   return (
-    <Section title="Change style when…" help="styleWhen">
+    <SectionWrap title="Change style when…" help="styleWhen">
       {rules.map((rule, i) => {
-        const on = (() => { try { return evaluateCondition(rule.when, scope); } catch { return false; } })();
+        const on = !renderActive && (() => { try { return evaluateCondition(rule.when, scope); } catch { return false; } })();
         const st = rule.style || {};
         return (
           <div key={i} className="flex flex-col gap-1.5 rounded border border-white/5 bg-white/[0.02] p-2" data-style-rule={i}>
             <div className="flex items-center justify-between text-[10px] uppercase tracking-wide text-slate-500">
-              <span>Rule {i + 1} {on ? <span className="ml-1 rounded bg-emerald-400/20 px-1 text-emerald-200 normal-case">active now</span> : null}</span>
+              <span>Rule {i + 1} {renderActive ? renderActive(rule.when) : on ? <span className="ml-1 rounded bg-emerald-400/20 px-1 text-emerald-200 normal-case">active now</span> : null}</span>
               <Btn small danger onClick={() => setRules(rules.filter((_, j) => j !== i), 'Remove style rule')}>✕</Btn>
             </div>
             {renderCondition(rule.when, (c) => (c ? update(i, { when: c }) : setRules(rules.filter((_, j) => j !== i), 'Remove style rule')))}
@@ -127,6 +130,6 @@ export function StyleWhenSection({ el, edit, scope, renderCondition }: {
         ))}
       </div>
       {!inList && <div className="text-[10px] text-slate-500">Inside a team or player list more presets appear (eliminated, first place, knocked, firing → bullet, outside zone).</div>}
-    </Section>
+    </SectionWrap>
   );
 }

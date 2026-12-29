@@ -127,7 +127,7 @@ const EventMvp: React.FC<EventMvpProps> = ({ tournament, round, overallData, mat
       {/* MVP Player Image in Center */}
       <div className="flex justify-center items-center relative top-[150px]">
         <img
-          src={playerPhoto(mvp.picUrl) || '/def_char.png'}
+          src={playerPhoto(mvp.picUrl, 'photoLarge') || '/def_char.png'}
           alt={mvp.playerName}
           className="h-[900px] object-contain"
         />

@@ -17,6 +17,7 @@ import { buildOverallStandings } from '../../shared/hooks/officialStandings';
 import { rankingPageCount, useRankingPager } from '../../shared/hooks/rankingPager';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { FONT, FONT_HEAD, WHITE, palette, rowBg, previewBtn, Theme11Palette } from '../kit';
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Props {
   tournament: { primaryColor?: string; secondaryColor?: string; torLogo?: string; [k: string]: any };
@@ -164,7 +165,7 @@ const OverAllData: React.FC<Props> = ({ tournament, overallData, matchDatas = []
 
           {/* tournament logo, top-right */}
           {tournament.torLogo && (
-            <img src={tournament.torLogo} alt="" style={{ position: 'absolute', right: 30, top: 40, width: 150, height: 170, objectFit: 'contain' }} />
+            <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" style={{ position: 'absolute', right: 30, top: 40, width: 150, height: 170, objectFit: 'contain' }} />
           )}
 
           {COLS_X.map((x, c) => (

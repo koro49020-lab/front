@@ -51,7 +51,7 @@ The working tree already had uncommitted changes in `front` and `Render_hosted/t
  Cloud backend (Render): MatchData model → protobuf/msgpack deltas → socket rooms
    round:<t>:<r>:matchData | :matchDataPositional | :overall, plus /api/public/bulk
    ▼
- relay :8787 (one upstream socket, fans out to local overlays) ── or the cloud directly
+ relay :8788 (one upstream socket, fans out to local overlays) ── or the cloud directly
    ▼
  overlayClient/engine.ts  (state: tournament, round, match, matchData, overallData, derived)
    ▼

@@ -198,7 +198,7 @@ const topPlayers = useMemo(() => {
               style={{ width: "1000px", height: "800px" }}
             >
               <img
-                src={playerPhoto(topPlayer?.picUrl) || "/def_char.png"}
+                src={playerPhoto(topPlayer?.picUrl, 'photoLarge') || "/def_char.png"}
                 alt={topPlayer?.playerName || "Player"}
                 style={{ width: "850px", height: "800px"}}
               />

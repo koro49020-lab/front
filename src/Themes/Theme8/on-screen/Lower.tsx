@@ -1,5 +1,6 @@
 import React from "react";
 import { brand, FONT_DISPLAY, FONT_LABEL } from "../shell";
+import { cdnImg } from '../../shared/cdnImage';
 
 /* THEME8 · "DATUM" — Lower third · "WHITE LABEL"
    Placement: flush to the bottom-left corner of the 1920x1080 canvas (x0 / y888-1080), no padding.
@@ -182,7 +183,7 @@ function Lower({ tournament, round, match }: LowerProps) {
             {/* solid primary edge on the far left */}
             <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 8, background: primary }} />
             <img
-              src={tournament.torLogo || "/def_logo.png"}
+              src={cdnImg(tournament.torLogo, 'torLogo') || "/def_logo.png"}
               alt={tournament.tournamentName}
               style={{ maxWidth: "100%", maxHeight: 100, objectFit: "contain", display: "block" }}
               onError={(e) => {

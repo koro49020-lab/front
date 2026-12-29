@@ -4,6 +4,7 @@ import { useKillMilestones, MilestoneType } from '../../shared/hooks/killMilesto
 import StolenFromStrip from '../../shared/overlays/StolenFromStrip';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // freshly-merged `matchData` down as a prop. Milestone DETECTION (first
 // blood, kill streaks, grenade / vehicle / damage / airdrop) is the shared
@@ -610,7 +611,7 @@ const Dom: React.FC<DomProps> = React.memo(({ tournament, match, matchData }) =>
               <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 8, background: primary }} />
               <img
                 className="dm8-tlogo"
-                src={tournament.torLogo || '/def_logo.png'}
+                src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'}
                 alt=""
                 style={{ maxWidth: 240, maxHeight: 220, objectFit: 'contain', display: 'block' }}
                 onError={(e) => {

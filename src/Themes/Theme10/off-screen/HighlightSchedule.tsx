@@ -24,6 +24,7 @@ import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, FloatingSchedule
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { usePalette, type Palette } from '../shell';
+import { siteImg } from '../../shared/cdnImage';
 import {
   Stage, Slab, useSteps, useAfter, demoTeams, num, FONT, MIN_TEXT, Squeeze, fit, TEXT_SHADOW, EASE, DEF_CHAR, DEF_LOGO,
 } from '../kit';
@@ -45,10 +46,10 @@ const BOTTOM = 40;
 const STEP = 140; // ms between tiles opening
 
 const MAPS: Record<string, string> = {
-  erangel: '/theme4assets/eragnel.png',
-  miramar: '/theme4assets/mirmar.png',
-  sanhok: '/theme4assets/sanhok.png',
-  rondo: '/theme4assets/rondo.png',
+  erangel: siteImg('/theme4assets/eragnel.png'),
+  miramar: siteImg('/theme4assets/mirmar.png'),
+  sanhok: siteImg('/theme4assets/sanhok.png'),
+  rondo: siteImg('/theme4assets/rondo.png'),
   bermuda: 'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761360885/bermuda_axt2w0.jpg',
   alpine: 'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761361515/alpine_wfchbf.jpg',
   nexterra: 'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761361420/nexterra_v0ivox.jpg',

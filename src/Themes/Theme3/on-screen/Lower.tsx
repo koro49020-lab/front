@@ -1,4 +1,5 @@
 import React from "react";
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -89,7 +90,7 @@ function Lower({ tournament, round, match }: LowerProps) {
           {/* TOURNAMENT LOGO */}
           {tournament.torLogo && (
             <image
-              href={tournament.torLogo}
+              href={cdnImg(tournament.torLogo, 'torLogo')}
               x="70"
               y="930"
               width="170"

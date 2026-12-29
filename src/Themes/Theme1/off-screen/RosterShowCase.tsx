@@ -139,9 +139,7 @@ const rightTeams = pageTeams.slice(pageMid);
             >
               <img
                 src={
-                  playerPhoto(player.picUrl)
-                    ? player.picUrl
-                    : '/def_char.png'
+                  playerPhoto(player.picUrl) || '/def_char.png'
                 }
                 alt={player.playerName}
                 className="w-full h-full object-cover rounded"

@@ -19,6 +19,7 @@ import { motion } from 'framer-motion';
 import { TeamLogo } from '../shared/components/TeamLogo';
 import { playerPhoto } from '../shared/playerPhoto';
 import { FONT, FONT_HEAD, WHITE, INK, ROW, ROW_ALT, heatLayers, palette, mix, hexA, previewBtn, contextPill, Theme12Palette } from './kit';
+import { cdnImg } from '../shared/cdnImage';
 
 export const EASE = [0.16, 1, 0.3, 1] as const;
 export const DEF_CHAR = '/def_char.avif';
@@ -82,7 +83,7 @@ export const Stage: React.FC<{
         <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 80% 70% at 50% 50%, rgba(0,0,0,0) 40%, rgba(0,0,0,.55) 100%)' }} />
       </div>
       {tournament?.torLogo && (
-        <img src={tournament.torLogo} alt="" style={{ position: 'absolute', right: 48, top: 34, height: 70, maxWidth: 240, objectFit: 'contain', zIndex: 5 }} />
+        <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" style={{ position: 'absolute', right: 48, top: 34, height: 70, maxWidth: 240, objectFit: 'contain', zIndex: 5 }} />
       )}
       <ProgressLine pal={pal} />
       <div style={{ position: 'absolute', inset: 0 }}>{children}</div>
@@ -144,7 +145,7 @@ export const Photo: React.FC<{ url?: string; style?: React.CSSProperties; on?: b
 
 /** Team flag image (team.teamFlag), hidden when missing or broken. */
 export const Flag: React.FC<{ src?: string; w?: number; h?: number }> = ({ src, w = 34, h = 22 }) =>
-  src ? <img src={src} alt="" style={{ width: w, height: h, objectFit: 'cover', flex: 'none' }} onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} /> : null;
+  src ? <img src={cdnImg(src, 'flag')} alt="" style={{ width: w, height: h, objectFit: 'cover', flex: 'none' }} onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} /> : null;
 
 const BigNum: React.FC<{ value: number; label: string; on: boolean; pal: Theme12Palette }> = ({ value, label, on, pal }) => {
   const v = useCountUp(value, on);

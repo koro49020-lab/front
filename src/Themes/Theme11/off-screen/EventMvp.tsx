@@ -742,7 +742,7 @@ const MvpPhoto: React.FC<{ p: { playerName: string; picUrl?: string }; left: num
       }}
     >
       <img
-        src={playerPhoto(p.picUrl) || DEF_PLAYER}
+        src={playerPhoto(p.picUrl, 'photoLarge') || DEF_PLAYER}
         alt={p.playerName}
         style={{
           width: '100%',

@@ -192,7 +192,7 @@
       "summary": "Overlays load live data only through the ScoreSync desktop app on the same PC. Open it and sign in.",
       "details": [
         "Open the ScoreSync desktop app and sign in with the same account.",
-        "It runs a local relay (127.0.0.1:8787). Overlays in OBS stay blank without it and start by themselves once it opens.",
+        "It runs a local relay (127.0.0.1:8788). Overlays in OBS stay blank without it and start by themselves once it opens.",
         "The HUD page shows \"ScoreSync desktop app is not running\" while it is closed.",
         "Turn on Fetch data in the desktop app to send live match data. It needs a round with the API enabled."
       ],

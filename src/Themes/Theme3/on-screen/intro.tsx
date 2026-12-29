@@ -1,4 +1,5 @@
 import React from 'react';
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -68,7 +69,7 @@ className='w-[35%] h-[100%] bg-white'
 >
 
 
-<img src={tournament.torLogo} alt="" className='w-[100%] h-[100%] object-contain'/>
+<img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className='w-[100%] h-[100%] object-contain'/>
 
 </div>
 

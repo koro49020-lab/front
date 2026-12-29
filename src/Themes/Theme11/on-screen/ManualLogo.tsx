@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useManualPick, realImage, DEFAULT_LOGO, type ManualLink, type ManualTeam } from '../../../dashboard/manualPick.ts';
 import { FONT, GOLD, PURPLE } from '../kit.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 // Manual Logo · Link 1 / Link 2 — the team picked by hand in the Manual
 // controller tab (dashboard/ManualControl.tsx): a logo box in the tournament's
@@ -55,7 +56,7 @@ const ManualLogo: React.FC<Props> = ({ link = 1, tournament }) => {
   useEffect(() => {
     let alive = true;
     if (!pick) { setShown(null); return; }
-    const url = realImage(pick.teamLogo);
+    const url = cdnImg(realImage(pick.teamLogo), 'logo');
     (url ? preload(url) : Promise.resolve()).then(() => { if (alive) setShown(pick); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -93,7 +94,7 @@ const ManualLogo: React.FC<Props> = ({ link = 1, tournament }) => {
               }}
             >
               <img
-                src={realImage(shown.teamLogo) || DEFAULT_LOGO}
+                src={cdnImg(realImage(shown.teamLogo), 'logo') || DEFAULT_LOGO}
                 alt={shown.teamName}
                 onError={(e) => { if (!e.currentTarget.src.endsWith(DEFAULT_LOGO)) e.currentTarget.src = DEFAULT_LOGO; }}
                 style={{ width: BOX - 28, height: BOX - 28, objectFit: 'contain' }}

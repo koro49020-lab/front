@@ -8,7 +8,7 @@ import SocketManager from './socketManager';
 import { requestQueue, UpdateBatcher } from './requestQueue';
 import { mergeTeamsWithPlayers } from './matchTeamMerge';
 import { getOrFetch, setCache, removeCache } from './cache';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload';
+import { uploadToCloudinary, UPLOAD_PRESETS } from '../utils/cloudinaryUpload';
 import Navbar from './Navbar';
 import MatchDataCsvImportModal, { MatchCsvImportResult } from './MatchDataCsvImport';
 import MatchDataScreenshotImportModal from './MatchDataScreenshotImport';
@@ -846,7 +846,7 @@ const MatchDataViewer: React.FC = () => {
     setAddingPlayer(true);
     try {
       let photoUrl = '';
-      if (newPlayerPhoto) photoUrl = await uploadToCloudinary(newPlayerPhoto, 'players/photos', 'player_photo');
+      if (newPlayerPhoto) photoUrl = await uploadToCloudinary(newPlayerPhoto, 'players/photos', UPLOAD_PRESETS.photo);
       // Atomic single-player add ($push server-side) instead of a
       // read-modify-write PUT of the whole team — no race with players
       // added elsewhere between the read and the write.

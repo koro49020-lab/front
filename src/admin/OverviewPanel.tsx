@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { roleLabel } from "./adminApi";
-import { useAdminData, ActivityRound, StorageCluster } from "./AdminDataContext";
+import { useAdminData, ActivityRound, StorageCluster, storageLevel, storageWarningText } from "./AdminDataContext";
 import { Banner, Spinner, Card, Badge, Th, Td, Button } from "./ui";
 
 const fmtDate = (s: string | null | undefined) => {
@@ -68,8 +68,18 @@ const StorageRow: React.FC<{ c: StorageCluster }> = ({ c }) => {
 
 const StoragePanel: React.FC = () => {
   const { storage, storageError } = useAdminData();
+  const alerts = (storage?.clusters || [])
+    .map((c) => ({ c, level: storageLevel(c) }))
+    .filter((a) => a.level !== "ok")
+    .sort((a, b) => (a.level === b.level ? 0 : a.level === "critical" ? -1 : 1));
   return (
-    <Card className="p-4 space-y-4">
+    <Card className="p-4 space-y-4" id="admin-storage-panel">
+      {alerts.map(({ c, level }) => (
+        <Banner key={c.key} tone={level === "critical" ? "error" : "warn"}>
+          <strong className="text-[#F4F2EE]">{level === "critical" ? "Critical." : "Warning."}</strong>{" "}
+          {storageWarningText(c)}
+        </Banner>
+      ))}
       <div className="flex items-baseline justify-between gap-3">
         <div className="ap-mono text-[10px] tracking-[0.15em] text-[#55565C] uppercase">Database storage</div>
         {storage && (

@@ -6,7 +6,7 @@ jest.mock('../../login/api.tsx', () => {
   const m = { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() };
   return { __esModule: true, default: m };
 });
-jest.mock('../../utils/cloudinaryUpload.tsx', () => ({ uploadToCloudinary: jest.fn() }));
+jest.mock('../../utils/cloudinaryUpload.tsx', () => ({ uploadToCloudinary: jest.fn(), UPLOAD_PRESETS: { logo: 'logo_hq', flag: 'flag_hq', photo: 'photo_hq' } }));
 jest.mock('../../components/FlagPicker', () => ({ __esModule: true, default: () => null }));
 
 // eslint-disable-next-line import/first

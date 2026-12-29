@@ -6,7 +6,8 @@ import type { LayoutElement, StyleValue } from '../../schema/layoutTypes.ts';
 import { assetIdOf, assetRef, assetUrl } from '../../renderer/assets.ts';
 import { AssetPickerDialog } from '../AssetLibrary.tsx';
 import type { AssetLibraryApi } from '../useAssets.ts';
-import { Btn, Field, Grid2, NumberInput, Section, Select, TextInput, cx } from '../ui.tsx';
+import { Btn, Field, Grid2, NumberInput, Select, TextInput, cx } from '../ui.tsx';
+import { ProRow, SectionWrap } from './chrome.tsx';
 import { withStyle } from './FillSection.tsx';
 
 type Edit = (field: string, fn: (e: LayoutElement) => LayoutElement, label?: string) => void;
@@ -73,10 +74,10 @@ export function ImageSection({ el, edit, assets, assetBase }: { el: LayoutElemen
   };
 
   return (
-    <Section title="Image" help="image">
+    <SectionWrap title="Image" help="image">
       {el.bind?.src && <div className="rounded border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[10px] text-sky-100">The picture comes from data (<span className="font-mono">{el.bind.src.path}</span>). “Source” shows while that value is empty; “Fallback” shows when the picture fails to load.</div>}
       {source('src', 'Source')}
-      {source('fallbackSrc', 'Fallback')}
+      <ProRow>{source('fallbackSrc', 'Fallback')}</ProRow>
       {el.type === 'teamLogo' && (
         <label className="flex items-center gap-2 text-[11px]" title="Fades between the team logo and the team flag every 3 seconds (only for teams that have a flag)">
           <input type="checkbox" checked={el.logoFlagSwitch !== false} onChange={(e) => edit('logoFlagSwitch', (x) => { const n = { ...x }; if (e.target.checked) delete n.logoFlagSwitch; else n.logoFlagSwitch = false; return n; }, 'Logo / flag switch')} />
@@ -87,12 +88,14 @@ export function ImageSection({ el, edit, assets, assetBase }: { el: LayoutElemen
         <Select value={fit || undefined} allowEmpty={el.type === 'playerAvatar' ? 'Automatic (cover)' : 'Automatic (contain)'} options={FITS} onChange={(v) => edit('style.objectFit', (e) => withStyle(e, { objectFit: v }), 'Image fit')} />
       </Field>
       <Grid2>
-        <Field label="Position X %"><NumberInput value={px} min={0} max={100} onChange={(v) => v != null && setPos(Math.min(100, Math.max(0, v)), py)} /></Field>
-        <Field label="Position Y %"><NumberInput value={py} min={0} max={100} onChange={(v) => v != null && setPos(px, Math.min(100, Math.max(0, v)))} /></Field>
+        <ProRow>
+          <Field label="Position X %"><NumberInput value={px} min={0} max={100} onChange={(v) => v != null && setPos(Math.min(100, Math.max(0, v)), py)} /></Field>
+          <Field label="Position Y %"><NumberInput value={py} min={0} max={100} onChange={(v) => v != null && setPos(px, Math.min(100, Math.max(0, v)))} /></Field>
+        </ProRow>
         <Field label="Radius"><NumberInput value={num(s.radius)} min={0} onChange={(v) => edit('style.radius', (e) => withStyle(e, { radius: v }), 'Corner radius')} /></Field>
-        <Field label="Grayscale"><NumberInput value={num(s.grayscale)} min={0} max={1} step={0.1} onChange={(v) => edit('style.grayscale', (e) => withStyle(e, { grayscale: v || undefined }), 'Grayscale')} /></Field>
+        <ProRow><Field label="Grayscale"><NumberInput value={num(s.grayscale)} min={0} max={1} step={0.1} onChange={(v) => edit('style.grayscale', (e) => withStyle(e, { grayscale: v || undefined }), 'Grayscale')} /></Field></ProRow>
       </Grid2>
-      <div className="text-[10px] text-slate-500">Position matters when the picture is cropped by Cover or shown at Native size. For a picture inside a shape, draw the shape and put the image in it instead.</div>
+      <ProRow><div className="text-[10px] text-slate-500">Position matters when the picture is cropped by Cover or shown at Native size. For a picture inside a shape, draw the shape and put the image in it instead.</div></ProRow>
       {picking && assets && (
         <AssetPickerDialog
           library={assets}
@@ -102,6 +105,6 @@ export function ImageSection({ el, edit, assets, assetBase }: { el: LayoutElemen
           onClose={() => setPicking(null)}
         />
       )}
-    </Section>
+    </SectionWrap>
   );
 }

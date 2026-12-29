@@ -45,9 +45,14 @@ const THEMES: Array<[string, React.ComponentType<any>]> = [
 ];
 
 describe.each(THEMES)('%s Dom kill steal', (_name, Dom) => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
   it('shows KILL STOLEN for the stealer with who knocked', () => {
     render(<Dom {...props} />);
     act(() => { window.dispatchEvent(new Event(SIM_KILLSTEAL_EVENT)); });
+    // Some themes stage the card in after an intro (Theme8: logo plate → panel → card at 1.9 s).
+    act(() => { jest.advanceTimersByTime(2000); });
     expect(screen.getAllByText(/KILL STOLEN/i).length).toBeGreaterThan(0);
     expect(screen.getByText('KNOCKED BY')).toBeTruthy();
     expect(screen.getByText('TAG2 PLAYER21')).toBeTruthy();

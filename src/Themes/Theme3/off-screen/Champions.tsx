@@ -185,7 +185,7 @@ background: `linear-gradient(135deg, ${tournament.primaryColor || '#000'}, ${tou
     className='w-full absolute h-full top-[0px] '></div>
       <img
         src={
-          playerPhoto(p.picUrl) ||
+          playerPhoto(p.picUrl, 'photoLarge') ||
           'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1735718663/defult_chach_apsjhc_jydubc.png'
         }
         alt={p.playerName}

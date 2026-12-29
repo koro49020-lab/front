@@ -4,7 +4,7 @@ import React, {
 } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
-  FaEdit, FaTrash, FaDiscord, FaUpload, FaTrophy, FaUsers, FaEye, FaPencilRuler,
+  FaEdit, FaTrash, FaDiscord, FaUpload, FaTrophy, FaUsers, FaEye, FaPencilRuler, FaImages,
 FaSignOutAlt, FaSearch, FaTimes, FaBars, FaPlus, FaSpinner,} from "react-icons/fa";
 import { useTranslation } from 'react-i18next';
 import api from "../login/api"; // Axios instance, attaches Authorization: Bearer <token>
@@ -14,6 +14,8 @@ import { socket } from "./socket"; // socket instance
 import { setCache, getCache, removeCache } from "./cache"; // caching utils
 import { LogoFramesList, useLogoFrames, type LogoFrames } from './useLogoFrames';
 import HelperNavButton from '../onboarding/HelperNavButton';
+import OverlayBackgroundPicker from './OverlayBackgroundPicker.tsx';
+import { cleanBackground, type InfoBackground } from './overlayInfo.ts';
 
 interface TournamentFormState {
   tournamentName: string;
@@ -21,6 +23,8 @@ interface TournamentFormState {
   primaryColor: string;
   secondaryColor: string;
   overlayBg: string;
+  /** Picture / video behind the Info link and the desktop 3D Studio (null = none). */
+  overlayBackground: InfoBackground | null;
 }
 
 interface Tournament extends TournamentFormState {
@@ -28,10 +32,10 @@ interface Tournament extends TournamentFormState {
 }
 
 const EMPTY_FORM: TournamentFormState = {
-  tournamentName: "", torLogo: "", primaryColor: "", secondaryColor: "", overlayBg: "",
+  tournamentName: "", torLogo: "", primaryColor: "", secondaryColor: "", overlayBg: "", overlayBackground: null,
 };
 
-const COLOR_FIELDS: { name: keyof TournamentFormState; placeholder: string }[] = [
+const COLOR_FIELDS: { name: 'primaryColor' | 'secondaryColor' | 'overlayBg'; placeholder: string }[] = [
   { name: "primaryColor", placeholder: "Primary Color (e.g., #ffffff)" },
   { name: "secondaryColor", placeholder: "Secondary Color (e.g., #000000)" },
   { name: "overlayBg", placeholder: "Overlay Background (e.g., #1a1a1a)" },
@@ -201,6 +205,7 @@ const TopNav = memo(({ user, onLogout }: { user: any; onLogout: () => void }) =>
     { label: 'TOURNAMENTS', icon: <FaTrophy size={13} />, active: true },
     { label: 'TEAMS', icon: <FaUsers size={13} />, onClick: () => window.location.href = '/teams' },
     { label: 'HUD', icon: <FaEye size={13} />, onClick: () => window.location.href = '/displayhud' },
+    { label: 'ASSETS', icon: <FaImages size={13} />, onClick: () => navigate('/assets') },
     { label: 'DESIGNER', icon: <FaPencilRuler size={13} />, onClick: () => navigate('/designer') },
     { label: 'HELP', icon: <FaDiscord size={13} />, onClick: () => window.open('https://discord.com/channels/623776491682922526/1426117227257663558', '_blank') },
   ];
@@ -328,8 +333,12 @@ const TournamentCard = memo(({
 // ── Shared create/edit form ─────────────────────────────────────────────────
 const TournamentFormFields = memo(({
   form, idPrefix, t, onChange, onLogoUpload, logo, onSubmit, onCancel, submitLabel, submitting,
+  tournamentId, onBackground, onBackgroundBusy,
 }: {
   form: TournamentFormState;
+  tournamentId?: string | null;
+  onBackground: (b: InfoBackground | null) => void;
+  onBackgroundBusy: (busy: boolean) => void;
   idPrefix: string;
   t: (k: string) => string;
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
@@ -401,6 +410,9 @@ const TournamentFormFields = memo(({
   </div>
 ))}
 
+    <div className="db-mono" style={{ fontSize: 9, color: '#E11D2E', letterSpacing: '2px', paddingTop: 2 }}>OVERLAY BACKGROUND · PICTURE / VIDEO</div>
+    <OverlayBackgroundPicker value={form.overlayBackground} onChange={onBackground} tournamentId={tournamentId} onBusy={onBackgroundBusy} />
+
     <div style={{ display: 'flex', gap: 10, paddingTop: 6, borderTop: '1px solid #24262B', marginTop: 2 }}>
       <button type="button" onClick={onCancel} className="db-btn-ghost" disabled={submitting}>{t('dashboard.page.create.cancel')}</button>
       <button type="submit" className="db-btn-primary" disabled={submitting} style={{ minWidth: 130, justifyContent: 'center' }}>
@@ -424,9 +436,13 @@ const FormModal: React.FC<{
   t: (k: string) => string;
   onClose: () => void;
   onSubmit: (form: TournamentFormState) => Promise<void>;
-}> = ({ mode, initial, t, onClose, onSubmit }) => {
+  /** Editing: the tournament's id (its Assets can be picked as the background). */
+  tournamentId?: string | null;
+}> = ({ mode, initial, t, onClose, onSubmit, tournamentId }) => {
   const [form, setForm] = useState<TournamentFormState>(initial);
   const [submitting, setSubmitting] = useState(false);
+  const [bgBusy, setBgBusy] = useState(false);
+  const handleBackground = useCallback((b: InfoBackground | null) => setForm(prev => ({ ...prev, overlayBackground: b })), []);
   const logo = useLogoFrames();
   const { addFiles, upload: uploadLogo } = logo;
 
@@ -455,6 +471,7 @@ const FormModal: React.FC<{
       e.preventDefault();
 
       if (submitting) return;
+      if (bgBusy) { alert("The background is still uploading — save once it is done."); return; }
 
       setSubmitting(true);
 
@@ -468,7 +485,7 @@ const FormModal: React.FC<{
         setSubmitting(false);
       }
     },
-    [form, onSubmit, submitting, uploadLogo]
+    [form, onSubmit, submitting, uploadLogo, bgBusy]
   );
 
   return (
@@ -541,6 +558,9 @@ const FormModal: React.FC<{
             logo={logo}
             onSubmit={handleSubmit}
             onCancel={onClose}
+            tournamentId={tournamentId}
+            onBackground={handleBackground}
+            onBackgroundBusy={setBgBusy}
 
             submitLabel={
               submitting
@@ -844,7 +864,9 @@ const Dashboard: React.FC = () => {
             primaryColor: editingTournament.primaryColor || '',
             secondaryColor: editingTournament.secondaryColor || '',
             overlayBg: editingTournament.overlayBg || '',
+            overlayBackground: cleanBackground(editingTournament.overlayBackground),
           }}
+          tournamentId={editingTournament._id}
           t={t}
           onClose={() => setEditingTournament(null)}
           onSubmit={handleEditSave}

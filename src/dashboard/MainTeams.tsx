@@ -9,7 +9,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import Papa from 'papaparse';
 import api from '../login/api.tsx';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload.tsx';
+import { uploadToCloudinary, UPLOAD_PRESETS } from '../utils/cloudinaryUpload.tsx';
 import ImageStudio, { type StudioTarget } from './imageStudio/ImageStudio';
 import FlagPicker from '../components/FlagPicker';
 import type { ImageKind } from '../utils/imagePrep';
@@ -17,6 +17,7 @@ import { getOrFetch, setCache, removeCache, teamsListCacheKey } from './cache';
 import { useTeamDeleteRights } from './teamRights';
 import Navbar from './Navbar';
 import BulkSearchAddModal from './BulkSearchAddModal';
+import { RoleSelect, PlayerRolesModal } from './playerRoles';
 
 // The page shows only the newest this-many teams (or this many search
 // matches); older teams are found through the search box.
@@ -30,6 +31,8 @@ interface Player {
   photo?: string;
   /** More poses; overlays pick one of photo + photos at random. */
   photos?: string[];
+  /** IGL, Assaulter, … (playerRoles.tsx). */
+  role?: string;
 }
 
 interface Team {
@@ -75,6 +78,7 @@ interface CsvRow {
   player_name?: string;
   player_uid?: string;
   player_photo_url?: string;
+  player_role?: string;
 }
 
 interface ParsedTeamGroup {
@@ -173,6 +177,7 @@ function parseCsvRows(rows: CsvRow[]): { groups: ParsedTeamGroup[]; warnings: st
       playerName,
       playerId: playerUid,
       photo: (row.player_photo_url || '').trim(),
+      role: (row.player_role || '').trim().slice(0, 32) || undefined,
     });
   });
 
@@ -302,6 +307,7 @@ const STYLES = `
 .tm-player-info { flex: 1; min-width: 0; }
 .tm-player-name { font-size: 13px; color: #F4F2EE; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-player-id { font-size: 10px; color: #55565C; font-family: 'JetBrains Mono', monospace; }
+.tm-role-badge { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid rgba(225,29,46,0.45); color: #F4F2EE; background: rgba(225,29,46,0.12); font-size: 9px; letter-spacing: 0.06em; text-transform: uppercase; }
 
 /* ── Player form row (create/edit modal) ── */
 .tm-player-form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #131418; border: 1px solid #24262B; padding: 10px 12px; margin-bottom: 8px; }
@@ -497,7 +503,12 @@ const DetailModal: React.FC<{
                     : <div className="tm-player-avatar-ph">{initials}</div>}
                   <div className="tm-player-info">
                     <div className="tm-player-name">{player.playerName}</div>
-                    {player.playerId && <div className="tm-player-id">#{player.playerId}</div>}
+                    {(player.playerId || player.role) && (
+                      <div className="tm-player-id">
+                        {player.role && <span className="tm-role-badge">{player.role}</span>}
+                        {player.playerId && <>#{player.playerId}</>}
+                      </div>
+                    )}
                   </div>
                   {player._id && (
                     <button className="tm-icon-btn danger" style={{ width: 28, height: 28 }} onClick={() => onDeletePlayer(team._id, player._id!)} disabled={deletingPlayerIds.has(player._id)} aria-label="Delete player">
@@ -517,7 +528,7 @@ const DetailModal: React.FC<{
 // ── FormFields (shared between create + edit) ─────────────────────────────────
 const FormFields = memo(({
   form, playersForm, editingTeamId,
-  handleTeamInputChange, handlePlayerChange,
+  handleTeamInputChange, handlePlayerChange, handlePlayerRole,
   addPlayerInput, removePlayerInput,
   handleSubmit, onCancel, submitting,
   handleLogoUpload, handleFlagUpload, handlePlayerPhotoUpload, handleManyPictures,
@@ -528,6 +539,7 @@ const FormFields = memo(({
   editingTeamId: string | null;
   handleTeamInputChange: (e: ChangeEvent<HTMLInputElement>) => void;
   handlePlayerChange: (index: number, e: ChangeEvent<HTMLInputElement>) => void;
+  handlePlayerRole: (index: number, role: string) => void;
   addPlayerInput: () => void;
   removePlayerInput: (index: number) => void;
   handleSubmit: (e: FormEvent) => void;
@@ -612,6 +624,8 @@ const FormFields = memo(({
           <input type="text" name="playerId" placeholder="UID (optional)"
             value={player.playerId ?? ''} onChange={e => handlePlayerChange(index, e)}
             className="tm-input" style={{ flex: '0 0 100px', width: 100 }} />
+          <RoleSelect value={player.role} onChange={role => handlePlayerRole(index, role)}
+            className="tm-input" style={{ flex: '0 0 120px', width: 120, padding: '10px 8px' }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <label htmlFor={`${idPrefix}-photo-${index}`} className="tm-input" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', width: 'auto', padding: '10px 12px', whiteSpace: 'nowrap' }}>
               <FaUpload size={11} style={{ color: '#E11D2E', flexShrink: 0 }} />
@@ -717,6 +731,11 @@ const FormModal: React.FC<{
     setPlayersForm(prev => { const c = [...prev]; c[index] = { ...c[index], [name]: value }; return c; });
   }, []);
 
+  const handlePlayerRole = useCallback((index: number, role: string) => {
+    // '' = no role, sent as such so the server clears it.
+    setPlayersForm(prev => { const c = [...prev]; c[index] = { ...c[index], role }; return c; });
+  }, []);
+
   const addPlayerInput = useCallback(() => setPlayersForm(prev => [...prev, { ...EMPTY_PLAYER }]), []);
   const removePlayerInput = useCallback((index: number) => setPlayersForm(prev => prev.filter((_, i) => i !== index)), []);
 
@@ -761,13 +780,13 @@ const FormModal: React.FC<{
 
   const uploadOne = useCallback(async (target: string, _kind: ImageKind, blob: Blob, filename: string) => {
     if (target === 'logo') {
-      const url = await uploadToCloudinary(blob, 'teams/logos', 'team_logo', filename);
+      const url = await uploadToCloudinary(blob, 'teams/logos', UPLOAD_PRESETS.logo, filename);
       setForm(p => ({ ...p, logo: url }));
     } else if (target === 'flag') {
-      const url = await uploadToCloudinary(blob, 'teams/flags', 'team_flag', filename);
+      const url = await uploadToCloudinary(blob, 'teams/flags', UPLOAD_PRESETS.flag, filename);
       setForm(prev => ({ ...prev, teamFlag: url }));
     } else {
-      const url = await uploadToCloudinary(blob, 'players/photos', 'player_photo', filename);
+      const url = await uploadToCloudinary(blob, 'players/photos', UPLOAD_PRESETS.photo, filename);
       if (target === 'new') {
         setPlayersForm(prev => {
           // Fill the blank starter row first instead of leaving it empty.
@@ -831,7 +850,7 @@ const FormModal: React.FC<{
         <div className="tm-modal-body">
           <FormFields
             form={form} playersForm={playersForm} editingTeamId={editingTeam?._id ?? null}
-            handleTeamInputChange={handleTeamInputChange} handlePlayerChange={handlePlayerChange}
+            handleTeamInputChange={handleTeamInputChange} handlePlayerChange={handlePlayerChange} handlePlayerRole={handlePlayerRole}
             addPlayerInput={addPlayerInput} removePlayerInput={removePlayerInput}
             handleSubmit={handleSubmit} onCancel={onClose} submitting={submitting}
             handleLogoUpload={handleLogoUpload} handleFlagUpload={handleFlagUpload}
@@ -1081,7 +1100,7 @@ const ImportCsvModal: React.FC<{
                   {fileName || 'Click to choose a CSV file'}
                 </span>
                 <span style={{ color: '#55565C', fontSize: 12 }}>
-                  Columns: team_name, team_tag, team_logo_url, team_flag_url, player_name, player_uid, player_photo_url
+                  Columns: team_name, team_tag, team_logo_url, team_flag_url, player_name, player_uid, player_photo_url, player_role
                 </span>
                 <span style={{ color: '#55565C', fontSize: 12 }}>
                   {targetTeam
@@ -1287,6 +1306,7 @@ const Teams: React.FC = () => {
   const [showImportModal, setShowImportModal] = useState(false);
   const [csvTargetTeam, setCsvTargetTeam] = useState<Team | null>(null);
   const [showBulkSearchModal, setShowBulkSearchModal] = useState(false);
+  const [showRolesModal, setShowRolesModal] = useState(false);
   const [viewingTeamId, setViewingTeamId] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
@@ -1550,6 +1570,9 @@ const Teams: React.FC = () => {
             <button className="tm-btn-outline" onClick={() => setShowImportModal(true)}>
               <FaUpload size={12} /> IMPORT CSV
             </button>
+            <button className="tm-btn-outline" onClick={() => setShowRolesModal(true)} title="The roles you can give players (IGL, Assaulter…)">
+              <FaUsers size={12} /> ROLES
+            </button>
             <button className="tm-btn-outline" onClick={() => setShowBulkSearchModal(true)}>
               <FaPaste size={12} /> BULK SEARCH & ADD
             </button>
@@ -1678,6 +1701,7 @@ const Teams: React.FC = () => {
         <ImportCsvModal targetTeam={csvTargetTeam} onClose={closeCsvUpdate} onImported={handleImported} />
       )}
 
+      {showRolesModal && <PlayerRolesModal onClose={() => setShowRolesModal(false)} />}
       {showBulkSearchModal && (
         <BulkSearchAddModal onClose={() => setShowBulkSearchModal(false)} onChanged={handleImported} />
       )}

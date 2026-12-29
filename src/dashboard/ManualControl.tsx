@@ -19,6 +19,7 @@ import {
   connectManualController, realImage, DEFAULT_LOGO, DEFAULT_PHOTO, EMPTY_PICK,
   type ManualController, type ManualLink, type ManualPatch, type ManualPhoto, type ManualPickState, type ManualTeam,
 } from './manualPick.ts';
+import { cdnImg } from '../Themes/shared/cdnImage';
 
 interface Player { key: string; uId: string; playerName: string; photo: string }
 interface Team { key: string; teamId: string; teamName: string; teamTag: string; logo: string; slot: number | null; players: Player[]; search: string }
@@ -177,7 +178,7 @@ const Controller = memo(function Controller({ link, teams, pick, onSend }: {
         </div>
         <div className="mc-now">
           <div className="mc-now-item">
-            <img className="mc-now-photo" src={pick.photo ? (realImage(pick.photo.picUrl) || DEFAULT_PHOTO) : DEFAULT_PHOTO} onError={fallback(DEFAULT_PHOTO)} alt="" style={{ opacity: pick.photo ? 1 : 0.25 }} />
+            <img className="mc-now-photo" src={pick.photo ? (cdnImg(realImage(pick.photo.picUrl), 'photo') || DEFAULT_PHOTO) : DEFAULT_PHOTO} onError={fallback(DEFAULT_PHOTO)} alt="" style={{ opacity: pick.photo ? 1 : 0.25 }} />
             <div className="mc-now-text">
               <span className="mc-now-k">PHOTO</span>
               <span className="mc-now-v">{pick.photo ? pick.photo.playerName : '—'}</span>
@@ -185,7 +186,7 @@ const Controller = memo(function Controller({ link, teams, pick, onSend }: {
             </div>
           </div>
           <div className="mc-now-item">
-            <img className="mc-now-logo" src={pick.logo ? (realImage(pick.logo.teamLogo) || DEFAULT_LOGO) : DEFAULT_LOGO} onError={fallback(DEFAULT_LOGO)} alt="" style={{ opacity: pick.logo ? 1 : 0.25 }} />
+            <img className="mc-now-logo" src={pick.logo ? (cdnImg(realImage(pick.logo.teamLogo), 'logo') || DEFAULT_LOGO) : DEFAULT_LOGO} onError={fallback(DEFAULT_LOGO)} alt="" style={{ opacity: pick.logo ? 1 : 0.25 }} />
             <div className="mc-now-text">
               <span className="mc-now-k">LOGO</span>
               <span className="mc-now-v">{pick.logo ? pick.logo.teamName || pick.logo.teamTag : '—'}</span>

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, useCallback, useId, useMemo, create
 import { motion, AnimatePresence } from 'framer-motion';
 import { MatchData, DeadTeamListEntry, toAlertTeam } from '../../shared/hooks/unsortteams';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { cdnImg } from '../../shared/cdnImage';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // the freshly-merged matchData + the ordered deadTeamList (from
 // sortDeadTeamList) down as props. This component's ONLY job is to notice
@@ -776,7 +777,7 @@ const AlertSequence: React.FC<{
           {logoMounted && (
             <img
               className="fa-tlogo"
-              src={torLogo || '/def_logo.png'}
+              src={cdnImg(torLogo, 'torLogo') || '/def_logo.png'}
               alt=""
               style={{ maxHeight: 130, maxWidth: 300, objectFit: 'contain', display: 'block', filter: 'drop-shadow(0 4px 10px rgba(0,0,0,.6))' }}
               onError={(e) => {

@@ -11,6 +11,8 @@ import { resolveGradient } from '../bindings/index.ts';
 import { LinkedChip, useDataLink } from './dataLink.tsx';
 import { alphaOf, withAlpha } from './color.ts';
 import { Btn, ColorInput, Field, Grid2, NumberInput, Select, cx } from './ui.tsx';
+import { useInspectorChrome } from './inspector/chrome.tsx';
+import { StyleColorInput } from './inspector/StyleColorInput.tsx';
 
 const CHECKER = 'linear-gradient(45deg,#3a3a42 25%,transparent 25%),linear-gradient(-45deg,#3a3a42 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#3a3a42 75%),linear-gradient(-45deg,transparent 75%,#3a3a42 75%)';
 
@@ -18,6 +20,7 @@ export function GradientEditor({ value, onChange, disabled }: { value: Gradient;
   const [selected, setSelected] = useState(0);
   const bar = useRef<HTMLDivElement>(null);
   const link = useDataLink();
+  const { followTheme } = useInspectorChrome();
   const g = value;
   const index = Math.min(selected, g.stops.length - 1);
   const stop = g.stops[index];
@@ -109,7 +112,11 @@ export function GradientEditor({ value, onChange, disabled }: { value: Gradient;
             ? <LinkedChip swatch path={linked} onDetach={() => onChange(updateStop(g, index, { opacity: undefined, color: typeof shown.stops[index]?.color === 'string' && shown.stops[index].color !== 'transparent' && !(shown.stops[index].color as string).startsWith('color-mix') ? (shown.stops[index].color as string) : '#888888' }))} />
             : (
               <div className="flex items-center gap-1">
-                <div className="min-w-0 flex-1"><ColorInput value={stopColor(stop)} onChange={(v) => onChange(updateStop(g, index, { color: v || '#000000' }))} /></div>
+                <div className="min-w-0 flex-1">
+                  {followTheme
+                    ? <StyleColorInput value={stopColor(stop)} onChange={(v) => onChange(updateStop(g, index, { color: v && typeof v === 'object' && 'ref' in v ? { ref: v.ref } : typeof v === 'string' && v ? v : '#000000' }))} />
+                    : <ColorInput value={stopColor(stop)} onChange={(v) => onChange(updateStop(g, index, { color: v || '#000000' }))} />}
+                </div>
                 {link?.picker(undefined, (p) => onChange(updateStop(g, index, { color: { ref: p } })), 'Data')}
               </div>
             )}

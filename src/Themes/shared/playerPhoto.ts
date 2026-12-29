@@ -14,6 +14,7 @@
 
 import { useSyncExternalStore } from 'react';
 import api from '../../login/api.tsx';
+import { cdnImg } from './cdnImage';
 
 let tournament: string | null = null;
 let poses = new Map<string, string[]>();
@@ -52,30 +53,32 @@ export function reshufflePlayerPhotos(): void {
   picks.clear();
 }
 
-/** Keeps the wire's Cloudinary transform (e.g. f_auto) on the chosen pose. */
-function sameTransform(original: string, chosen: string): string {
-  const oi = original.lastIndexOf('/upload/');
-  const ci = chosen.lastIndexOf('/upload/');
-  if (oi < 0 || ci < 0) return chosen;
-  const key = photoKey(original);
-  const prefix = original.slice(0, original.lastIndexOf(key));
-  const cHost = chosen.slice(0, ci);
-  return prefix.startsWith(cHost) ? prefix + photoKey(chosen) : chosen;
-}
+/** Delivery size: 'photo' (512 px, cards/rows) or 'photoLarge' (1024 px, full-height MVP views). */
+export type PhotoSize = 'photo' | 'photoLarge';
 
-/** `picUrl` itself, or one of that player's poses. */
-export function playerPhoto<T extends string | null | undefined>(picUrl: T): T | string {
-  if (!picUrl || !poses.size) return picUrl;
+/**
+ * `picUrl` (or one of that player's poses) as the sized AVIF CDN variant,
+ * through the local relay on overlay routes (see cdnImage.ts). Empty stays
+ * empty, so `playerPhoto(x) || '/def_char.png'` keeps working.
+ */
+export function playerPhoto<T extends string | null | undefined>(picUrl: T, size: PhotoSize = 'photo'): T | string {
+  if (!picUrl || typeof picUrl !== 'string') return picUrl;
   const url = picUrl.trim();
-  const key = photoKey(url);
-  const list = poses.get(key);
-  if (!list) return picUrl;
-  let pick = picks.get(key);
-  if (!pick) {
-    pick = list[Math.floor(Math.random() * list.length)];
-    picks.set(key, pick);
+  if (!url) return picUrl;
+  let chosen = url;
+  if (poses.size) {
+    const key = photoKey(url);
+    const list = poses.get(key);
+    if (list) {
+      let pick = picks.get(key);
+      if (!pick) {
+        pick = list[Math.floor(Math.random() * list.length)];
+        picks.set(key, pick);
+      }
+      chosen = pick;
+    }
   }
-  return sameTransform(url, pick);
+  return cdnImg(chosen, size);
 }
 
 function subscribe(fn: () => void) {

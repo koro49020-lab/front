@@ -17,6 +17,7 @@ const Teams = lazy(() => import("./dashboard/MainTeams.tsx"));
 const TeamUpdate = lazy(() => import("./teams/TeamUpdate.tsx"));
 const MatchDataViewer = lazy(() => import("./dashboard/matchDataController.tsx"));
 const DisplayHud = lazy(() => import("./dashboard/DisplayHud.tsx"));
+const AssetsPage = lazy(() => import("./dashboard/AssetsPage.tsx"));
 // Theme11 Manual Photo / Manual Logo controller (opened from DisplayHud in its own tab).
 const ManualControl = lazy(() => import("./dashboard/ManualControl.tsx"));
 const Login = lazy(() => import("./login/page.tsx"));
@@ -60,6 +61,7 @@ function App() {
           <Route path="/team-update" element={<TeamUpdate />} />
           <Route path="/team-update/:key" element={<TeamUpdate />} />
           <Route path="/displayhud" element={<DisplayHud />} />
+          <Route path="/assets" element={<AssetsPage />} />
           <Route path="/manual-control/:tournamentId/:roundId/:matchId" element={<ManualControl />} />
           <Route path="/public/tournament/:tournamentId/round/:roundId/match/:matchId" element={<RelayGate><PublicThemeRenderer /></RelayGate>} />
           <Route path="/public/live/:overlayKey" element={<RelayGate><PublicThemeRenderer /></RelayGate>} />

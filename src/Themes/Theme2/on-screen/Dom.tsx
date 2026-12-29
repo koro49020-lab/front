@@ -3,6 +3,7 @@ import { MatchData, Player } from '../../shared/hooks/unsortteams';
 import { useKillMilestones, MilestoneType } from '../../shared/hooks/killMilestones';
 import StolenFromStrip from '../../shared/overlays/StolenFromStrip';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { playerPhoto } from '../../shared/playerPhoto';
 // NOTE: no socket here — PublicThemeRenderer owns the single connection and
 // passes freshly-merged `matchData` down on every 'bulkUpdate'.
 // Player / MatchData come from the shared hook module (Player has a
@@ -229,7 +230,7 @@ const Dom: React.FC<DomProps> = React.memo(({ tournament, match, matchData }) =>
             </svg>
 
             <img
-              src={displayedPlayer.picUrl || DEFAULT_CHAR}
+              src={playerPhoto(displayedPlayer.picUrl) || DEFAULT_CHAR}
               onError={onPicError}
               alt=""
               className="absolute inset-0 w-full h-full object-cover"

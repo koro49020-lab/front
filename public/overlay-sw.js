@@ -14,9 +14,9 @@
    Bump SHELL_VER / ASSET_VER on a deploy that must hard-invalidate a cache. */
 
 const SHELL_VER = 'overlay-shell-v3'; // index.html + hashed /static/** bundles (v3: purge pinned unhashed dev bundles)
-const ASSET_VER = 'overlay-assets-v2'; // runtime images + fonts (v2: purge opaque entries)
+const ASSET_VER = 'overlay-assets-v3'; // runtime images + fonts (v2: purge opaque entries; v3: sized AVIF variants replace full-size originals)
 const KEEP = new Set([SHELL_VER, ASSET_VER]);
-const ASSET_MAX = 400; // rough LRU cap for the image/font cache
+const ASSET_MAX = 400; // LRU cap for the image/font cache (a hit moves the entry to the newest end)
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -36,6 +36,13 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// The desktop relay's image cache (/img?u=… on 127.0.0.1:8788, or a ?relay=
+// loopback origin) keeps its own disk copy and prefetches a match's images —
+// caching it here too would only store every picture twice.
+function isRelayImage(url) {
+  return (url.hostname === '127.0.0.1' || url.hostname === 'localhost') && url.pathname === '/img';
+}
+
 // Anything on the data path is left entirely to the network.
 function isDataRequest(url) {
   return (
@@ -45,6 +52,9 @@ function isDataRequest(url) {
   );
 }
 
+// Cache.keys() lists entries in insertion order and cache.put() of an existing
+// key re-inserts it at the end, so re-putting on a hit (touch) keeps the order
+// least-recently-USED first and trim() drops the oldest-used entries.
 async function trim(cache, max) {
   const keys = await cache.keys();
   for (let i = 0; i < keys.length - max; i++) {
@@ -52,10 +62,23 @@ async function trim(cache, max) {
   }
 }
 
+// Touch each key at most once per SW lifetime: enough to keep anything an
+// overlay still shows at the fresh end, without a cache write on every <img>.
+const touched = new Set();
+function touch(cache, request, hit) {
+  const key = request.url;
+  if (touched.has(key)) return;
+  touched.add(key);
+  cache.put(request, hit.clone()).catch(() => touched.delete(key));
+}
+
 async function cacheFirst(request, cacheName, cap) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(request);
-  if (hit) return hit;
+  if (hit) {
+    if (cap) touch(cache, request, hit);
+    return hit;
+  }
   let res;
   // A cross-origin <img> fetch is opaque: its status can't be read, so a CDN
   // error used to get pinned here until ASSET_VER changed. Ask for CORS first
@@ -71,8 +94,9 @@ async function cacheFirst(request, cacheName, cap) {
     res = await fetch(request);
   }
   if (res && res.ok) {
-    cache.put(request, res.clone());
-    if (cap) trim(cache, cap);
+    touched.add(request.url);
+    const put = cache.put(request, res.clone());
+    if (cap) put.then(() => trim(cache, cap)).catch(() => undefined);
   }
   return res;
 }
@@ -116,6 +140,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (isDataRequest(url)) return; // data: always network, never cached
+  if (isRelayImage(url)) return; // relay has its own image disk cache
 
   // The overlay HTML document itself — always the network's (a new deploy loads
   // on the first reload); the cached shell only when the network is down.

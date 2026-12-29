@@ -35,7 +35,7 @@ export interface OverlayClientOptions {
    * view slims the payload to what that view needs.
    */
   view?: string | null;
-  /** Relay origin. Default http://127.0.0.1:8787 (the desktop app's local relay). */
+  /** Relay origin. Default http://127.0.0.1:8788 (the desktop app's local relay). */
   origin?: string;
   /** Resolve relative image paths (/def_logo.avif, /def_char.avif) against this origin. */
   assetBase?: string;

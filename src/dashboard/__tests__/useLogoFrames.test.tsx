@@ -4,7 +4,7 @@ import { LogoFramesList, useLogoFrames, type LogoFrames } from '../useLogoFrames
 import { uploadToCloudinary } from '../../utils/cloudinaryUpload.tsx';
 import { buildAnimatedLogo } from '../../utils/imagePrep/animatedLogo';
 
-jest.mock('../../utils/cloudinaryUpload.tsx', () => ({ uploadToCloudinary: jest.fn(async () => 'https://cdn/saved') }));
+jest.mock('../../utils/cloudinaryUpload.tsx', () => ({ uploadToCloudinary: jest.fn(async () => 'https://cdn/saved'), UPLOAD_PRESETS: { logo: 'logo_hq', flag: 'flag_hq', photo: 'photo_hq' } }));
 jest.mock('../../utils/imagePrep/animatedLogo', () => ({ buildAnimatedLogo: jest.fn() }));
 jest.mock('../../utils/imagePrep', () => ({ OUTPUT_SIZE: { logo: { width: 600, height: 600 } } }));
 // The real modal runs background removal; this one offers the same two ways out.
@@ -62,7 +62,7 @@ test('several logos are prepared one by one and upload as one GIF', async () => 
   expect((buildAnimatedLogo as jest.Mock).mock.calls[0].slice(1)).toEqual([600, { holdMs: 2000, transition: 'zoom' }]);
   await logo.upload();
   const [blob, folder, preset, filename] = (uploadToCloudinary as jest.Mock).mock.calls[0];
-  expect([blob, folder, preset, filename]).toEqual([gif, 'tournaments/logos', 'team_logo', 'tournament-logo.gif']);
+  expect([blob, folder, preset, filename]).toEqual([gif, 'tournaments/logos', 'logo_hq', 'tournament-logo.gif']);
 });
 
 test('nothing is uploaded until saving, and with no logo there is nothing to save', async () => {

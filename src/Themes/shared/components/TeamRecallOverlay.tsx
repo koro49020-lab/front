@@ -16,10 +16,11 @@ export interface TeamRecallOverlayProps {
   recallEvents: RecallEvent[];
   teamId: string;
   rowHeight?: number;
-    fontSize?: number;
+  /** Text size; default scales with rowHeight (see RecalledOverlay). */
+  fontSize?: number;
 }
 
-const TeamRecallOverlay: React.FC<TeamRecallOverlayProps> = ({ recallEvents, teamId, rowHeight ,   fontSize = 24,}) => {
+const TeamRecallOverlay: React.FC<TeamRecallOverlayProps> = ({ recallEvents, teamId, rowHeight, fontSize }) => {
   const key = String(teamId ?? '');
   const rowRecalls = useMemo(
     () => recallEvents.filter((e) => e.teamId === key),
@@ -33,6 +34,7 @@ const TeamRecallOverlay: React.FC<TeamRecallOverlayProps> = ({ recallEvents, tea
       key={current.bannerKey}
       playerName={current.playerName}
       rowHeight={rowHeight}
+      fontSize={fontSize}
       onDone={onDone}
     />
   );

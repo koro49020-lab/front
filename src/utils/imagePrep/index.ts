@@ -6,6 +6,7 @@ import {
 } from './mask';
 import { adjustColors, type ColorAdjust } from './colorAdjust';
 
+export { capOriginal, blobExtension, MAX_UPLOAD_SIDE } from './imageUtils';
 export { isModelCached, AI_QUALITY_LABEL, type AiQuality } from './bgRemoval';
 export type { Mask, Pixels, RGB } from './mask';
 export { NO_ADJUST, isNoAdjust, type ColorAdjust } from './colorAdjust';
@@ -13,14 +14,17 @@ export { NO_ADJUST, isNoAdjust, type ColorAdjust } from './colorAdjust';
 export type ImageKind = 'logo' | 'flag' | 'player';
 
 /**
- * Fixed output canvas per kind — what actually gets uploaded. Player photos
- * are 1000×1000: EventMvp / WwcdSummary / the podium screens show them up to
- * ~900 px tall, and at 600 px they were visibly upscaled (soft).
+ * Fixed output canvas per kind. It is exported lossless here, then
+ * uploadToCloudinary stores it as one lossy WebP (imagePrep/compress.ts) and
+ * overlays fetch a sized AVIF from it (Themes/shared/cdnImage.ts). Sizes match
+ * the largest overlay variant per kind: logo 512 (tournament logo), flag 256
+ * (2× the 128 px flag), player 768 (the large photo variant).
+ * Placement ratios are relative, so the size only changes resolution.
  */
 export const OUTPUT_SIZE: Record<ImageKind, { width: number; height: number }> = {
-  logo: { width: 600, height: 600 },
-  flag: { width: 600, height: 600 },
-  player: { width: 1000, height: 1000 },
+  logo: { width: 512, height: 512 },
+  flag: { width: 256, height: 256 },
+  player: { width: 768, height: 768 },
 };
 
 /**
@@ -129,7 +133,7 @@ export interface RenderOptions {
   adjust?: ColorAdjust;
 }
 
-/** Applies the mask and composes onto the kind's fixed canvas → transparent PNG. */
+/** Applies the mask and composes onto the kind's fixed canvas → transparent lossless PNG/WebP (smaller). */
 export async function renderOutput(img: WorkingImage, mask: Mask, opts: RenderOptions): Promise<Blob> {
   const rgba = applyMask(img.px, mask);
   const out: Pixels = { data: rgba, width: img.px.width, height: img.px.height };

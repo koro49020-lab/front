@@ -15,6 +15,7 @@
 // 3D vines wrap the top, right edge, left edge and base; ferns grow from
 // behind; mushrooms sit at the corner. Colours come from primary/secondary.
 import React, { useId, useMemo } from "react";
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -368,7 +369,7 @@ export default function Lower({ tournament, round, match, totalMatches = 0 }: Lo
         <div style={{ position: "absolute", inset: 0 }}>
           <div style={{ ...abs(50, 75, 140, 160), display: "flex", alignItems: "center", justifyContent: "center" }}>
             {tournament.torLogo && (
-              <img src={tournament.torLogo} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", filter: "drop-shadow(0 4px 8px rgba(0,0,0,.6))" }} />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", filter: "drop-shadow(0 4px 8px rgba(0,0,0,.6))" }} />
             )}
           </div>
 

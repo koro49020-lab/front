@@ -346,6 +346,12 @@ const STYLES = `
 const isCanceled = (err: any) => err?.name === 'CanceledError' || err?.name === 'AbortError' || err?.code === 'ERR_CANCELED';
 
 // ── Component ──────────────────────────────────────────────────────────────────
+// This computer's clock as HH:MM (24 h, what <input type="time"> takes).
+const clockNowHHMM = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
 const Match: React.FC = () => {
   const { t } = useTranslation();
   const { tournamentId, roundId } = useParams<{ tournamentId: string; roundId: string }>();
@@ -359,7 +365,9 @@ const Match: React.FC = () => {
   const [error, setError]               = useState<string | null>(null);
   const [showAddForm, setShowAddForm]   = useState(false);
   const [newMatchNo, setNewMatchNo]     = useState<number>(1);
-  const [newTime, setNewTime]           = useState<string>('00:00');
+  const [newTime, setNewTime]           = useState<string>(clockNowHHMM);
+  // Each time the Add Match form opens, start from the current clock time.
+  useEffect(() => { if (showAddForm) setNewTime(clockNowHHMM()); }, [showAddForm]);
   const [newMap, setNewMap]             = useState<MapName | ''>('');
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [groupQuery, setGroupQuery]     = useState('');
@@ -431,7 +439,7 @@ const Match: React.FC = () => {
       setMatches(next);
       setCache(`cache:v1:matches:${tournamentId}:${roundId}`, next, 'session');
       setNewMatchNo(newMatchNo + 1);
-      setNewTime('00:00'); setNewMap(''); setSelectedGroupIds([]);
+      setNewTime(clockNowHHMM()); setNewMap(''); setSelectedGroupIds([]);
       setShowAddForm(false); setGroupQuery('');
       refreshMatchLimit(true); // keep the "used" count / banner current
     } catch (err: any) {
@@ -458,6 +466,25 @@ const Match: React.FC = () => {
       alert(err.response?.data?.error || err.message || 'Error resyncing teams');
     } finally {
       setIsResyncing(false);
+    }
+  };
+
+  // Export this tournament (all rounds, saved results) as JSON or Excel.
+  // One request on click; the file is built in the browser.
+  const [exportBusy, setExportBusy] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const handleExport = async (kind: 'json' | 'xlsx') => {
+    if (!tournamentId) return;
+    setShowExportMenu(false);
+    setExportBusy(true);
+    try {
+      const { fetchExport, toJsonFile, toXlsxFile } = await import('./exportTournament');
+      const data = await fetchExport(tournamentId);
+      if (kind === 'json') toJsonFile(data); else await toXlsxFile(data);
+    } catch (err: any) {
+      alert(err.response?.data?.error || err.message || 'Export failed');
+    } finally {
+      setExportBusy(false);
     }
   };
 
@@ -585,6 +612,28 @@ const Match: React.FC = () => {
               >
                 {isResyncing ? 'Resyncing…' : 'Resync Teams'}
               </button>
+              <div style={{ position: 'relative' }}>
+                <button
+                  className="m-btn-ghost"
+                  onClick={() => setShowExportMenu(p => !p)}
+                  disabled={exportBusy}
+                  title="Export this tournament (all rounds, groups and saved match results). For a live match press SAVE DATA first."
+                >
+                  {exportBusy ? 'Exporting…' : 'Export ▾'}
+                </button>
+                {showExportMenu && (
+                  <div
+                    style={{
+                      position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 20, minWidth: 150,
+                      background: '#14161c', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 6,
+                      padding: 4, display: 'flex', flexDirection: 'column', gap: 2,
+                    }}
+                  >
+                    <button className="m-btn-ghost" style={{ justifyContent: 'flex-start' }} onClick={() => handleExport('xlsx')}>Excel (.xlsx)</button>
+                    <button className="m-btn-ghost" style={{ justifyContent: 'flex-start' }} onClick={() => handleExport('json')}>JSON</button>
+                  </div>
+                )}
+              </div>
               <button
                 className={showAddForm ? 'm-btn-ghost' : 'm-btn-primary'}
                 data-onboarding="add-match"
@@ -640,11 +689,18 @@ const Match: React.FC = () => {
                       </div>
                       <div>
                         <p className="m-field-lbl">{t('matches.matchTime')}</p>
-                        <input
-                          type="time" value={newTime}
-                          onChange={e => setNewTime(e.target.value)}
-                          className="m-input" required
-                        />
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <input
+                            type="time" value={newTime}
+                            onChange={e => setNewTime(e.target.value)}
+                            className="m-input" required
+                          />
+                          <button
+                            type="button" className="m-btn-ghost"
+                            title="Use this computer's current time"
+                            onClick={() => setNewTime(clockNowHHMM())}
+                          >Now</button>
+                        </div>
                       </div>
                     </div>
 

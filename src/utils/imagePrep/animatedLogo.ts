@@ -1,15 +1,18 @@
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
+import { isDissolve, timelinePose, type LogoEffect, type LogoPose } from '../../Themes/shared/logoEffects';
 
 // Several prepared logos become one looping GIF, so a tournament still has a
 // single logo URL and every overlay shows it with a plain <img>. A GIF pixel is
 // either solid or clear, so soft logo edges come out slightly harder than PNG.
-// The change from one logo to the next is baked in as short in-between frames.
+// The change from one logo to the next is baked in as short in-between frames,
+// drawn from the effect list shared with the live logo <-> flag switch
+// (Themes/shared/logoEffects.ts).
 
 /** One logo as RGBA pixels, `size` × `size`. */
 export type LogoPixels = Uint8ClampedArray;
 
 /** How one logo changes into the next. */
-export type LogoTransition = 'none' | 'zoom' | 'fade' | 'slide' | 'flip';
+export type LogoTransition = LogoEffect;
 
 export interface GifFrame {
   pixels: LogoPixels;
@@ -48,28 +51,41 @@ export function encodeLogoGif(frames: GifFrame[], size: number): Uint8Array {
   return gif.bytes();
 }
 
-const easeIn = (t: number) => t * t;
-const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
-/** Ends at 1 after overshooting a little, so the new logo "pops" in. */
-const easeOutBack = (t: number) => {
-  const c1 = 1.70158;
-  const c3 = c1 + 1;
-  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
-};
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const bayer = (x: number, y: number) => (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
 
 /**
- * Draws `src` onto `out`, scaled around the centre and shifted by `dx` pixels.
+ * Draws `src` onto `out` in `pose`: scaled, turned and shifted around the
+ * centre, clipped, and (GIF alpha being on/off) a dithered opacity.
  * Nearest-neighbour: the frames are on screen for 50 ms each.
  */
-function drawScaled(out: LogoPixels, src: LogoPixels, size: number, scaleX: number, scaleY: number, dx = 0) {
-  if (scaleX <= 0.001 || scaleY <= 0.001) return;
+function drawPose(out: LogoPixels, src: LogoPixels, size: number, pose: LogoPose) {
+  const { sx, sy, rot, opacity, clip } = pose;
+  if (Math.abs(sx) <= 0.001 || Math.abs(sy) <= 0.001 || opacity <= 0) return;
   const half = size / 2;
+  const cos = Math.cos((rot * Math.PI) / 180);
+  const sin = Math.sin((rot * Math.PI) / 180);
+  const ox = pose.tx * size;
+  const oy = pose.ty * size;
+  const r2 = clip && 'circle' in clip ? (clip.circle * size) ** 2 : -1;
+  const box = clip && 'inset' in clip
+    ? { top: clip.inset[0] * size, right: size - clip.inset[1] * size, bottom: size - clip.inset[2] * size, left: clip.inset[3] * size }
+    : null;
   for (let y = 0; y < size; y++) {
-    const v = Math.floor((y + 0.5 - half) / scaleY + half);
-    if (v < 0 || v >= size) continue;
     for (let x = 0; x < size; x++) {
-      const u = Math.floor((x + 0.5 - half - dx) / scaleX + half);
-      if (u < 0 || u >= size) continue;
+      if (opacity < 1 && opacity <= bayer(x, y)) continue;
+      const dx = x + 0.5 - half - ox;
+      const dy = y + 0.5 - half - oy;
+      // Undo the turn, then the scale (the forward map is centre + offset + R·S·p).
+      const px = (cos * dx + sin * dy) / sx;
+      const py = (-sin * dx + cos * dy) / sy;
+      const fu = px + half;
+      const fv = py + half;
+      const u = Math.floor(fu);
+      const v = Math.floor(fv);
+      if (u < 0 || u >= size || v < 0 || v >= size) continue;
+      if (box && (fu < box.left || fu >= box.right || fv < box.top || fv >= box.bottom)) continue;
+      if (r2 >= 0 && px * px + py * py > r2) continue;
       const s = (v * size + u) * 4;
       if (src[s + 3] < ALPHA_THRESHOLD) continue;
       const d = (y * size + x) * 4;
@@ -80,8 +96,6 @@ function drawScaled(out: LogoPixels, src: LogoPixels, size: number, scaleX: numb
     }
   }
 }
-
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 /**
  * The in-between frames from one logo to the next (both ends excluded).
@@ -99,26 +113,10 @@ export function transitionFrames(
   for (let k = 1; k <= steps; k++) {
     const t = k / (steps + 1);
     const out = new Uint8ClampedArray(size * size * 4);
-    if (style === 'zoom') {
-      if (t < 0.5) {
-        const s = 1 - easeIn(t / 0.5);
-        drawScaled(out, from, size, s, s);
-      } else {
-        const s = easeOutBack((t - 0.5) / 0.5);
-        drawScaled(out, to, size, s, s);
-      }
-    } else if (style === 'flip') {
-      const s = Math.abs(Math.cos(Math.PI * t));
-      drawScaled(out, t < 0.5 ? from : to, size, s, 1);
-    } else if (style === 'slide') {
-      const e = easeInOut(t);
-      drawScaled(out, from, size, 1, 1, -e * size);
-      drawScaled(out, to, size, 1, 1, (1 - e) * size);
-    } else {
+    if (isDissolve(style)) {
       for (let y = 0; y < size; y++) {
         for (let x = 0; x < size; x++) {
-          const threshold = (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-          const src = t > threshold ? to : from;
+          const src = t > bayer(x, y) ? to : from;
           const i = (y * size + x) * 4;
           out[i] = src[i];
           out[i + 1] = src[i + 1];
@@ -126,6 +124,11 @@ export function transitionFrames(
           out[i + 3] = src[i + 3];
         }
       }
+    } else {
+      const outPose = timelinePose(style, 'out', t);
+      const inPose = timelinePose(style, 'in', t);
+      if (outPose) drawPose(out, from, size, outPose);
+      if (inPose) drawPose(out, to, size, inPose);
     }
     frames.push(out);
   }

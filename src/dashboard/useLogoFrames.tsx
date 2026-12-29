@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FaChevronLeft, FaTimes } from 'react-icons/fa';
 import ImagePrepModal from './ImagePrepModal';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload.tsx';
+import { uploadToCloudinary, UPLOAD_PRESETS } from '../utils/cloudinaryUpload.tsx';
 import { OUTPUT_SIZE } from '../utils/imagePrep';
 import { buildAnimatedLogo, type LogoTransition } from '../utils/imagePrep/animatedLogo';
+import { LOGO_EFFECTS } from '../Themes/shared/logoEffects';
 
 // The tournament logo field. Each picked file goes through ImagePrepModal, one
 // after the other. One logo stays a static image; two or more become a looping
@@ -16,18 +17,15 @@ const DEFAULT_SECONDS = 2;
 const MIN_SECONDS = 0.5;
 const MAX_SECONDS = 60;
 const DEFAULT_TRANSITION: LogoTransition = 'zoom';
-const TRANSITION_CHOICES: { value: LogoTransition; label: string }[] = [
-  { value: 'zoom', label: 'Zoom' },
-  { value: 'fade', label: 'Fade' },
-  { value: 'slide', label: 'Slide' },
-  { value: 'flip', label: 'Flip' },
-  { value: 'none', label: 'None (cut)' },
-];
+// The same list the live logo <-> flag switch uses (DisplayHud SWITCH FLAGS EFFECT).
+const TRANSITION_CHOICES: { value: LogoTransition; label: string }[] = LOGO_EFFECTS.map((e) => ({ value: e.id, label: e.label }));
 
 /** Rounds to half seconds and keeps the time between 0.5 s and 60 s. */
 export const clampSeconds = (value: number) =>
   Number.isFinite(value) ? Math.min(MAX_SECONDS, Math.max(MIN_SECONDS, Math.round(value * 2) / 2)) : DEFAULT_SECONDS;
-const SIZE = OUTPUT_SIZE.logo.width;
+// Animated (GIF) logos stay at most 600 px: a GIF can't be resized/re-encoded
+// on delivery the way a still logo is, and every frame costs bytes.
+const SIZE = Math.min(OUTPUT_SIZE.logo.width, 600);
 
 interface Frame {
   id: number;
@@ -145,7 +143,7 @@ export function useLogoFrames(): LogoFrames {
   const upload = useCallback(async () => {
     const result = await output.current;
     if (!result) return null;
-    return uploadToCloudinary(result.blob, 'tournaments/logos', 'team_logo', result.filename);
+    return uploadToCloudinary(result.blob, 'tournaments/logos', UPLOAD_PRESETS.logo, result.filename);
   }, []);
 
   const pending = queue[0];

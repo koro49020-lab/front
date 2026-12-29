@@ -12,13 +12,18 @@ import { parseOverlaySync, type OverlaySyncTarget } from './overlaySync.ts';
 import { rankingPageCount, type RankingView } from '../Themes/shared/hooks/rankingPager.ts';
 import { useAllowedThemes } from './useAllowedThemes.ts';
 import ObsScenesModal, { type ObsPickGroup } from './ObsScenesModal.tsx';
+import AssetsGroup from './AssetsGroup.tsx';
+import LogoEffectPreview from './LogoEffectPreview.tsx';
+import { LOGO_EFFECTS, DEFAULT_LOGO_EFFECT, logoEffectOf, type LogoEffect } from '../Themes/shared/logoEffects.ts';
+import InfoSceneEditor, { type SceneDraft } from './InfoSceneEditor.tsx';
+import { DEFAULT_INFO_LAYOUT, cleanBackground, cleanScene, type InfoScene } from './overlayInfo.ts';
 import type { ObsSceneItem } from './obsScript.ts';
 import {
   FaSearch,
   FaBroadcastTower, FaCalendarAlt, FaExternalLinkAlt, FaCheckCircle, FaPencilRuler, FaLink, FaCheck, FaFileImport, FaSyncAlt,
 } from 'react-icons/fa';
 
-interface Tournament { _id: string; tournamentName: string; }
+interface Tournament { _id: string; tournamentName: string; overlayBackground?: unknown }
 interface Round       { _id: string; roundName: string; }
 interface Match       { _id: string; matchName?: string; matchNo?: number; _matchNo?: number; }
 
@@ -165,12 +170,28 @@ const STYLES = `
 .hd-switch.on .hd-switch-track { background: #4ADE80; }
 .hd-switch-knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #F4F2EE; transition: left .15s ease; }
 .hd-switch.on .hd-switch-knob { left: 18px; }
+.hd-seg { display: inline-flex; }
+.hd-seg .hd-switch + .hd-switch { margin-left: -1px; }
+.hd-seg .hd-switch.on { position: relative; z-index: 1; }
 .hd-sync-note { flex-basis: 100%; font-size: 12px; color: #93959C; }
 .hd-tile-text { display: flex; flex-direction: column; gap: 2px; }
 .hd-tile-sub { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #55565C; }
 .hd-tile-copy { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px -6px -4px 2px; background: none; border: 1px solid #24262B; color: #93959C; font-size: 10px; cursor: pointer; }
 .hd-tile-copy:hover { border-color: #E11D2E; color: #E11D2E; }
 .hd-tile-copy.copied { border-color: #4ADE80; color: #4ADE80; }
+.hd-asset-fits { display: inline-flex; gap: 4px; margin-left: auto; }
+.hd-asset-tile { padding: 6px 12px 6px 6px; }
+.hd-asset-thumb { width: 44px; height: 44px; flex: none; object-fit: contain; background: repeating-conic-gradient(#1A1B1F 0 25%, #111215 0 50%) 0 0 / 10px 10px; border: 1px solid #24262B; }
+.hd-asset-add { border-style: dashed; }
+.hd-asset-del.sure { border-color: #F4636F; color: #F4636F; }
+.hd-asset-input { background: #111215; border: 1px solid #3a3c42; color: #F4F2EE; padding: 4px 6px; font: inherit; font-size: 13px; outline: none; min-width: 140px; }
+.hd-asset-row { display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid #24262B; background: #0B0C0E; }
+.hd-asset-err { font-size: 12px; color: #F4636F; margin-bottom: 8px; }
+.hd-asset-cat { margin-bottom: 10px; }
+.hd-asset-cat-hdr { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.hd-asset-cat-ic { color: #93959C; font-size: 11px; }
+.hd-asset-cat-name { font-size: 12px; font-weight: 700; color: #C9CBD1; text-transform: uppercase; letter-spacing: .04em; }
+.hd-asset-cat-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .hd-pager { display: inline-flex; gap: 3px; margin-left: 2px; }
 .hd-pager-btn { min-width: 18px; height: 18px; padding: 0 3px; background: none; border: 1px solid #24262B; color: #93959C; font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; line-height: 1; cursor: pointer; }
 .hd-pager-btn:hover { border-color: #E11D2E; color: #F4F2EE; }
@@ -319,128 +340,14 @@ const OverlayGroup = memo(({ group, onTileClick, onCopy, copiedId, pagers, extra
 // Opens (or copies) exactly the link that view's own tile would.
 interface InfoOptionGroup { label: string; options: { value: string; label: string }[] }
 
-// Info rotation: the Info link plays several of the picks above in turn
-// (overlayInfo.ts works out the current one on each overlay's own clock).
+// Info scene / rotation: the Info link plays one or several of the picks
+// above (overlayInfo.ts works out the current one on each overlay's own
+// clock), each placed on a background (InfoSceneEditor.tsx).
 // `pick` uses the same values as the Info dropdown; `theme` null = the theme
 // picked on the website.
-export interface InfoRotationDraft { picks: { pick: string; theme: string | null }[]; shuffle: boolean; intervalSec: number }
+export type InfoRotationDraft = SceneDraft;
 export interface InfoRotationActive { count: number; intervalSec: number; shuffle: boolean }
-const ROTATION_MIN_SEC = 10;
-const ROTATION_MAX_ITEMS = 20;
 const fmtSecs = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}` : `${s}s`);
-
-const InfoRotationModal = memo(({ groups, themes, initial, active, saving, error, onSave, onStop, onClose }: {
-  groups: InfoOptionGroup[];
-  themes: string[];
-  initial: InfoRotationDraft;
-  active: InfoRotationActive | null;
-  saving: boolean;
-  error: string | null;
-  onSave: (draft: InfoRotationDraft) => void;
-  onStop: () => void;
-  onClose: () => void;
-}) => {
-  const labels = useMemo(() => {
-    const m = new Map<string, string>();
-    groups.forEach(g => g.options.forEach(o => m.set(o.value, `${g.label} · ${o.label}`)));
-    return m;
-  }, [groups]);
-  // Picks the selected theme no longer offers are dropped.
-  const [picks, setPicks] = useState(() => initial.picks.filter(p => labels.has(p.pick)));
-  const [shuffle, setShuffle] = useState(initial.shuffle);
-  const [mins, setMins] = useState(Math.floor(initial.intervalSec / 60));
-  const [secs, setSecs] = useState(initial.intervalSec % 60);
-  const intervalSec = Math.max(0, mins) * 60 + Math.max(0, secs);
-  const valid = picks.length >= 2 && intervalSec >= ROTATION_MIN_SEC && intervalSec <= 3600;
-
-  const move = (i: number, d: number) => setPicks(prev => {
-    const next = prev.slice();
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    return next;
-  });
-
-  return (
-    <div className="hd-modal-backdrop" onClick={onClose}>
-      <div className="hd-modal-card" onClick={e => e.stopPropagation()}>
-        <div className="hd-modal-hdr">
-          <span className="hd-modal-title">Info rotation</span>
-          <button className="hd-modal-close" onClick={onClose}>&times;</button>
-        </div>
-        <div className="hd-modal-sub">
-          The one Info link plays these overlays in turn. Every OBS source on the Info link changes together;
-          nothing is sent over the network between changes.
-        </div>
-
-        <div className="hd-modal-section-title">Add overlays</div>
-        <div className="hd-rot-pool">
-          {groups.map(g => (
-            <React.Fragment key={g.label}>
-              <div className="hd-rot-pool-group">{g.label}</div>
-              {g.options.map(o => (
-                <button
-                  key={o.value}
-                  type="button"
-                  className="hd-rot-chip"
-                  disabled={picks.length >= ROTATION_MAX_ITEMS}
-                  onClick={() => setPicks(prev => [...prev, { pick: o.value, theme: null }])}
-                >+ {o.label}</button>
-              ))}
-            </React.Fragment>
-          ))}
-        </div>
-
-        <div className="hd-modal-section-title">Plays in this order{shuffle ? ' (shuffled each loop)' : ''}</div>
-        <div className="hd-rot-list">
-          {picks.length === 0 && <div className="hd-rot-empty">Add at least two overlays.</div>}
-          {picks.map((p, i) => (
-            <div className="hd-rot-row" key={`${p.pick}-${i}`}>
-              <span className="hd-rot-row-n">{i + 1}</span>
-              <span className="hd-rot-row-name">{labels.get(p.pick) || p.pick}</span>
-              <select
-                className="hd-info-select"
-                value={p.theme || ''}
-                title="Theme for this overlay"
-                onChange={e => { const theme = e.target.value || null; setPicks(prev => prev.map((q, j) => (j === i ? { ...q, theme } : q))); }}
-              >
-                <option value="">Selected theme</option>
-                {themes.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-              <button type="button" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-              <button type="button" title="Move down" disabled={i === picks.length - 1} onClick={() => move(i, 1)}>↓</button>
-              <button type="button" title="Remove" onClick={() => setPicks(prev => prev.filter((_, j) => j !== i))}>✕</button>
-            </div>
-          ))}
-        </div>
-
-        <div className="hd-rot-settings">
-          <label>Change every&nbsp;
-            <input className="hd-rot-num" type="number" min={0} max={60} value={mins} onChange={e => setMins(Number(e.target.value) || 0)} /> min&nbsp;
-            <input className="hd-rot-num" type="number" min={0} max={59} value={secs} onChange={e => setSecs(Number(e.target.value) || 0)} /> s
-          </label>
-          <button type="button" className={`hd-switch ${shuffle ? 'on' : ''}`} onClick={() => setShuffle(s => !s)}>
-            <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
-            Shuffle
-          </button>
-          <span>One loop: <strong style={{ color: '#F4F2EE' }}>{valid ? fmtSecs(picks.length * intervalSec) : '—'}</strong></span>
-        </div>
-        {intervalSec > 0 && intervalSec < ROTATION_MIN_SEC && <div className="hd-modal-json-error">Each overlay needs at least {ROTATION_MIN_SEC} s.</div>}
-        {error && <div className="hd-modal-json-error">{error}</div>}
-
-        <div className="hd-rot-actions">
-          {active && (
-            <button type="button" className="hd-modal-json-btn" disabled={saving} onClick={onStop}>Stop rotation</button>
-          )}
-          <button
-            type="button"
-            className="hd-modal-copy-btn"
-            disabled={!valid || saving}
-            onClick={() => onSave({ picks, shuffle, intervalSec })}
-          >{saving ? 'Saving…' : active ? 'Save & restart rotation' : 'Start rotation'}</button>
-        </div>
-      </div>
-    </div>
-  );
-});
 
 const InfoTile = memo(({ groups, value, onChange, onOpen, onCopy, copied, error, rotation, onRotation }: {
   groups: InfoOptionGroup[];
@@ -453,18 +360,21 @@ const InfoTile = memo(({ groups, value, onChange, onOpen, onCopy, copied, error,
   rotation: InfoRotationActive | null;
   onRotation?: () => void;
 }) => (
-  <div className="hd-tile" onClick={onOpen} title="Open the overlay picked here, in the selected theme">
-    <span className="hd-tile-label">Info</span>
+  <div className="hd-tile" onClick={onOpen} title="Open the Auto-result link (what its Scene plays)">
+    <span className="hd-tile-label">Auto-result</span>
     {onRotation && (
       <button
         type="button"
         className={`hd-rot-btn ${rotation ? 'on' : ''}`}
-        title={rotation ? `Rotating ${rotation.count} overlays every ${fmtSecs(rotation.intervalSec)} — click to edit` : 'Rotate several overlays on this one link'}
+        title={rotation ? `Rotating ${rotation.count} overlays every ${fmtSecs(rotation.intervalSec)} — click to edit the scene` : 'Scene: background, placement, and several overlays in turn on this one link'}
         onClick={e => { e.stopPropagation(); onRotation(); }}
       >
-        <FaSyncAlt />{rotation ? `${rotation.count} · ${fmtSecs(rotation.intervalSec)}` : 'Rotate'}
+        <FaSyncAlt />{rotation ? `${rotation.count} · ${fmtSecs(rotation.intervalSec)}` : 'Scene'}
       </button>
     )}
+    {/* Built-in themes pick the overlays in the Scene editor; only custom
+        themes (no Scene editor) keep the pick dropdown on the tile. */}
+    {!onRotation && (
     <select
       className="hd-info-select"
       value={value}
@@ -478,6 +388,7 @@ const InfoTile = memo(({ groups, value, onChange, onOpen, onCopy, copied, error,
         </optgroup>
       ))}
     </select>
+    )}
     <FaExternalLinkAlt className="hd-tile-ic" />
     {onCopy && (
       <button
@@ -761,16 +672,22 @@ const DisplayHud: React.FC = () => {
   const [syncTarget, setSyncTarget] = useState<OverlaySyncTarget | null>(null);
   const [syncKey, setSyncKey] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
-  // SWITCH FLAGS: every theme alternates each team's logo with its flag while on.
-  const [logoFlagOn, setLogoFlagOn] = useState(true);
+  // SWITCH FLAGS 3-way: 'switch' = logo + flag alternate on the timer, 'flag' = flags only, 'logo' = logo only.
+  const [logoFlagMode, setLogoFlagMode] = useState<'switch' | 'flag' | 'logo'>('switch');
   // How long the logo and the flag each stay (seconds, default 5); the box shows the draft.
   const [logoFlagSecs, setLogoFlagSecs] = useState(5);
   const [logoFlagSecsDraft, setLogoFlagSecsDraft] = useState('5');
+  // How the logo and the flag change into each other (same list as the tournament logo GIF).
+  const [logoFlagEffect, setLogoFlagEffect] = useState<LogoEffect>(DEFAULT_LOGO_EFFECT);
   // #1 STATS (LiveStats) + HIGHLIGHT mode (HighlightSchedule), same stored setting.
   const [topStatsOn, setTopStatsOn] = useState(false);
   const [highlightMode, setHighlightMode] = useState<'mvp' | 'stats'>('mvp');
   // The Info link's rotation as the server holds it (null = single view).
   const [infoRotation, setInfoRotation] = useState<InfoRotationActive | null>(null);
+  // The Info link's background + single-pick placements, and the playing
+  // rotation's items (their placements), as the server holds them.
+  const [infoScene, setInfoScene] = useState<InfoScene>({ background: null, layouts: {} });
+  const [serverRotationItems, setServerRotationItems] = useState<{ view: string; layout?: unknown }[]>([]);
   const [logoFlagBusy, setLogoFlagBusy] = useState(false);
   const [copiedTile, setCopiedTile] = useState<string | null>(null);
   const applySync = useCallback((data: any) => {
@@ -784,10 +701,14 @@ const DisplayHud: React.FC = () => {
       setSelectedSchedule(p => (p[key]?.length ? p : { ...p, [key]: [...target.scheduleMatches] }));
     }
     if (typeof data?.key === 'string' && data.key) setSyncKey(data.key);
-    if (typeof data?.logoFlag?.on === 'boolean') setLogoFlagOn(data.logoFlag.on);
+    if (typeof data?.logoFlag?.on === 'boolean') {
+      const m = data.logoFlag.mode;
+      setLogoFlagMode(m === 'switch' || m === 'flag' || m === 'logo' ? m : data.logoFlag.on ? 'switch' : 'logo');
+    }
     if (data?.logoFlag) {
       setTopStatsOn(data.logoFlag.topStats === true);
       setHighlightMode(data.logoFlag.highlight === 'stats' ? 'stats' : 'mvp');
+      setLogoFlagEffect(logoEffectOf(data.logoFlag.effect));
     }
     const lfSecs = Math.round(Number(data?.logoFlag?.seconds));
     if (Number.isFinite(lfSecs) && lfSecs >= 1 && lfSecs <= 60) { setLogoFlagSecs(lfSecs); setLogoFlagSecsDraft(String(lfSecs)); }
@@ -795,6 +716,10 @@ const DisplayHud: React.FC = () => {
     setInfoRotation(rot && Array.isArray(rot.items) && rot.items.length >= 2
       ? { count: rot.items.length, intervalSec: Number(rot.intervalSec) || 0, shuffle: rot.shuffle === true }
       : null);
+    if (data?.overlayInfo) {
+      setInfoScene(cleanScene(data.overlayInfo.scene));
+      setServerRotationItems(rot && Array.isArray(rot.items) ? rot.items : []);
+    }
   }, []);
 
   // The backend enforces at most one apiEnable:true round per user (DB-level
@@ -803,7 +728,11 @@ const DisplayHud: React.FC = () => {
   // tournament/round pickers to find whichever one it currently is. Asked
   // together with where the permanent links point, which follows it.
   const refreshApiRound = useCallback(() => {
-    api.get('/user/rounds').then(r => {
+    // fields=api: the backend sends only _id, tournamentId, roundName, apiEnable
+    // (all this reads) instead of every round fully populated — this runs on
+    // every focus / 30 s poll / roundUpdated. An older backend ignores the
+    // param and sends the full list, which still works here.
+    api.get('/user/rounds?fields=api').then(r => {
       const active = (Array.isArray(r.data) ? r.data : []).find((rd: any) => rd.apiEnable);
       if (!active) { setApiRound(null); return; }
       setApiRound({
@@ -822,7 +751,7 @@ const DisplayHud: React.FC = () => {
   // An absolute overlay URL on THIS (front) origin — this is what the
   // operator pastes into an OBS Browser Source. The overlay page itself
   // routes its socket + /api traffic through the co-located desktop overlay
-  // relay (login/api.tsx: any /public/* route defaults to http://127.0.0.1:8787,
+  // relay (login/api.tsx: any /public/* route defaults to http://127.0.0.1:8788,
   // relay-only, no cloud fallback: it waits for the relay), so
   // no `&relay=` query param needs baking into the link any more.
   const overlayUrl = useCallback(
@@ -941,7 +870,7 @@ const DisplayHud: React.FC = () => {
   const schedMatchIds = roundKey ? selectedSchedule[roundKey] || [] : [];
   const liveMatchObj = liveMatchId ? matches.find(m => m._id === liveMatchId) : null;
   // A copy-paste data link for an external consumer — routed through the
-  // local overlay relay (127.0.0.1:8787), same as every other overlay data
+  // local overlay relay (127.0.0.1:8788), same as every other overlay data
   // connection. Strictly relay-only by design: it only resolves while the
   // desktop app (and its relay) is running on this machine, no cloud fallback.
   const dataLinkUrl = liveMatchId
@@ -1188,22 +1117,24 @@ const DisplayHud: React.FC = () => {
   }, [permanentOn, applySync, tournamentId, roundId, schedMatchIds]);
 
   // ── SWITCH FLAGS ─────────────────────────────────────────────────────────
-  // On: every theme (and Designer layout) alternates each team's logo with its
-  // flag. Off: logo only. Stored on the account and pushed to every open
-  // overlay (overlaySync.controller.js setLogoFlag → logoFlagSwitch.ts).
-  const toggleLogoFlag = useCallback(async () => {
-    const next = !logoFlagOn;
+  // 3-way, for every theme (and Designer layout): FLAGS = flag only, LOGO =
+  // logo only, LOGO + FLAG = alternate on the EVERY … SEC timer. Stored on the
+  // account and pushed to every open overlay (overlaySync.controller.js
+  // setLogoFlag → logoFlagSwitch.ts). A team with no flag always shows its logo.
+  const pickLogoFlagMode = useCallback(async (next: 'switch' | 'flag' | 'logo') => {
+    const prev = logoFlagMode;
+    if (next === prev) return;
     setLogoFlagBusy(true);
-    setLogoFlagOn(next);
+    setLogoFlagMode(next);
     try {
-      await api.put('/overlay-sync/logo-flag', { on: next });
+      await api.put('/overlay-sync/logo-flag', { mode: next });
     } catch {
-      setLogoFlagOn(!next);
-      alert(`Failed to switch flags ${next ? 'on' : 'off'}. Please try again.`);
+      setLogoFlagMode(prev);
+      alert('Failed to change the logo / flag mode. Please try again.');
     } finally {
       setLogoFlagBusy(false);
     }
-  }, [logoFlagOn]);
+  }, [logoFlagMode]);
 
   // #1 STATS (LiveStats) and HIGHLIGHT (HighlightSchedule) ride the same
   // stored setting + push as SWITCH FLAGS (overlaySync.controller.js setLogoFlag).
@@ -1235,6 +1166,22 @@ const DisplayHud: React.FC = () => {
       setLogoFlagBusy(false);
     }
   }, [highlightMode]);
+
+  // SWITCH FLAGS EFFECT: stored + pushed like the mode (logoFlagSwitch.ts plays it).
+  const pickLogoFlagEffect = useCallback(async (next: LogoEffect) => {
+    const prev = logoFlagEffect;
+    if (next === prev) return;
+    setLogoFlagBusy(true);
+    setLogoFlagEffect(next);
+    try {
+      await api.put('/overlay-sync/logo-flag', { effect: next });
+    } catch {
+      setLogoFlagEffect(prev);
+      alert('Failed to change the logo / flag effect. Please try again.');
+    } finally {
+      setLogoFlagBusy(false);
+    }
+  }, [logoFlagEffect]);
 
   // SWITCH FLAGS seconds: saved on Enter / leaving the box; 1-60, default 5.
   const saveLogoFlagSecs = useCallback(async () => {
@@ -1585,7 +1532,7 @@ const DisplayHud: React.FC = () => {
   // Built-in themes: tells the ONE Info link (overlayInfo.ts) what to show,
   // and holds the ranking page for a ranking pick. Every Info overlay open on
   // this round (or the permanent-link round) switches at once.
-  const pushInfoPick = useCallback((pick: string) => {
+  const pushInfoPick = useCallback((pick: string): Promise<void> | undefined => {
     const target = resolveInfoPick(pick);
     if (!target || !builtInTheme || !pagerTournamentId || !pagerRoundId) return;
     setInfoError(null);
@@ -1595,13 +1542,13 @@ const DisplayHud: React.FC = () => {
       previous = heldPagesRef.current[rank.view];
       setHeldPages(prev => ({ ...prev, [rank.view]: rank.page ?? undefined }));
     }
-    api.post('/overlay-sync/info', {
+    return api.post('/overlay-sync/info', {
       tournamentId: pagerTournamentId, roundId: pagerRoundId, view: target.renderView, theme: builtInTheme, page: rank ? rank.page : null,
-    }).then(() => setInfoRotation(null)).catch(err => {
+    }).then(() => { setInfoRotation(null); setServerRotationItems([]); }).catch(err => {
       const status = err?.response?.status;
       setInfoError(status === 404
-        ? 'The server does not know the Info link yet (404) — redeploy the backend.'
-        : `Info switch failed${status ? ` (${status})` : ''}. The overlay was not changed.`);
+        ? 'The server does not know the Auto-result link yet (404) — redeploy the backend.'
+        : `Auto-result switch failed${status ? ` (${status})` : ''}. The overlay was not changed.`);
       if (rank) setHeldPages(prev => ({ ...prev, [rank.view]: previous }));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1626,9 +1573,9 @@ const DisplayHud: React.FC = () => {
     const items = draft.picks
       .map(p => {
         const t = resolveInfoPick(p.pick);
-        return t ? { view: t.renderView, page: t.rank ? t.rank.page : null, theme: p.theme } : null;
+        return t ? { view: t.renderView, page: t.rank ? t.rank.page : null, theme: p.theme, layout: p.layout || null } : null;
       })
-      .filter((x): x is { view: string; page: number | null; theme: string | null } => !!x);
+      .filter((x): x is NonNullable<typeof x> => !!x);
     if (items.length < 2) { setRotationError('Add at least two overlays.'); return false; }
     setRotationError(null);
     try {
@@ -1637,25 +1584,111 @@ const DisplayHud: React.FC = () => {
         rotation: { items, shuffle: draft.shuffle, intervalSec: draft.intervalSec },
       });
       setInfoRotation({ count: items.length, intervalSec: draft.intervalSec, shuffle: draft.shuffle });
+      setServerRotationItems(items);
       return true;
     } catch (err: any) {
       const status = err?.response?.status;
       setRotationError(status === 404
-        ? 'The server does not know the Info link yet (404) — redeploy the backend.'
+        ? 'The server does not know the Auto-result link yet (404) — redeploy the backend.'
         : err?.response?.data?.message || `Saving the rotation failed${status ? ` (${status})` : ''}.`);
       return false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [builtInTheme, pagerTournamentId, pagerRoundId]);
 
-  const saveRotation = useCallback(async (draft: InfoRotationDraft) => {
+  // Scene editor Save: the scene first (background + single-pick placement),
+  // then the pick or the rotation. In that order, because the pick/rotation
+  // save keeps whatever scene the server holds.
+  const saveScene = useCallback(async (draft: InfoRotationDraft, scene: InfoScene) => {
+    if (!builtInTheme || !pagerTournamentId || !pagerRoundId) return;
     setRotationSaving(true);
-    setRotationDraft(draft);
-    try { localStorage.setItem('hudInfoRotation', JSON.stringify(draft)); } catch {}
-    const ok = await pushRotation(draft);
+    setRotationError(null);
+    const single = draft.picks.length === 1 ? draft.picks[0] : null;
+    const singleTarget = single ? resolveInfoPick(single.pick) : null;
+    const layouts = { ...scene.layouts };
+    if (single && singleTarget) layouts[singleTarget.renderView] = single.layout || DEFAULT_INFO_LAYOUT;
+    try {
+      await api.post('/overlay-sync/info-scene', {
+        tournamentId: pagerTournamentId, roundId: pagerRoundId, scene: { background: scene.background, layouts },
+      });
+      setInfoScene({ background: scene.background, layouts });
+    } catch (err: any) {
+      const status = err?.response?.status;
+      setRotationError(status === 404
+        ? 'The server does not know Auto-result scenes yet (404) — redeploy the backend.'
+        : err?.response?.data?.message || `Saving the scene failed${status ? ` (${status})` : ''}.`);
+      setRotationSaving(false);
+      return;
+    }
+    let ok = true;
+    if (draft.picks.length >= 2) {
+      setRotationDraft(draft);
+      try { localStorage.setItem('hudInfoRotation', JSON.stringify(draft)); } catch {}
+      ok = await pushRotation(draft);
+    } else if (single && singleTarget) {
+      setInfoPickRaw(single.pick);
+      try { localStorage.setItem('hudInfoPick', single.pick); } catch {}
+      await pushInfoPick(single.pick);
+    }
     setRotationSaving(false);
     if (ok) setRotationOpen(false);
-  }, [pushRotation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [builtInTheme, pagerTournamentId, pagerRoundId, pushRotation, pushInfoPick]);
+
+  // The Info link's background is now the tournament's (Tournaments → edit →
+  // Overlay background). A background saved on the Info scene before that is
+  // moved onto the tournament once (if it has none yet), then cleared from
+  // the scene, so the link looks the same throughout (PublicThemeRenderer
+  // prefers the tournament's and falls back to the scene's meanwhile).
+  const infoBgTournament = tournaments.find(tr => tr._id === pagerTournamentId) || null;
+  const tournamentBackground = cleanBackground(infoBgTournament?.overlayBackground);
+  const movedBgRef = useRef('');
+  useEffect(() => {
+    const legacy = infoScene.background;
+    if (!legacy || !infoBgTournament || !pagerRoundId) return;
+    const key = `${infoBgTournament._id}|${legacy.url}`;
+    if (movedBgRef.current === key) return;
+    movedBgRef.current = key;
+    const tId = infoBgTournament._id;
+    const layouts = infoScene.layouts;
+    (async () => {
+      try {
+        // Read fresh: the list may be a cached copy from before a background was set.
+        const fresh = (await api.get(`/tournaments/${tId}`)).data;
+        if (!cleanBackground(fresh?.overlayBackground)) {
+          const { data } = await api.put(`/tournaments/${tId}`, { overlayBackground: legacy });
+          // An older backend drops the field: keep the scene's then.
+          if (!cleanBackground(data?.overlayBackground)) return;
+          setTournaments(prev => prev.map(tr => (tr._id === tId ? { ...tr, overlayBackground: data.overlayBackground } : tr)));
+        }
+        await api.post('/overlay-sync/info-scene', { tournamentId: tId, roundId: pagerRoundId, scene: { background: null, layouts } });
+        setInfoScene(sc => ({ ...sc, background: null }));
+      } catch (err) {
+        console.warn('[info] moving the Info background to the tournament failed', err);
+      }
+    })();
+  }, [infoScene, infoBgTournament, pagerRoundId]);
+
+  // What the editor opens on: the playing rotation (with the placements the
+  // server holds for it), else the single pick with its view's placement.
+  const sceneInitial = useMemo<InfoRotationDraft>(() => {
+    if (infoRotation && rotationDraft.picks.length >= 2) {
+      const sameList = serverRotationItems.length === rotationDraft.picks.length;
+      return {
+        ...rotationDraft,
+        picks: rotationDraft.picks.map((p, i) => {
+          const fromServer = sameList ? cleanScene({ layouts: { v: serverRotationItems[i]?.layout } }).layouts.v : undefined;
+          return { ...p, layout: fromServer || p.layout || null };
+        }),
+      };
+    }
+    const t = resolveInfoPick(infoPick);
+    return {
+      ...rotationDraft,
+      picks: infoPick && t ? [{ pick: infoPick, theme: null, layout: infoScene.layouts[t.renderView] || null }] : [],
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [infoRotation, rotationDraft, serverRotationItems, infoPick, infoScene]);
 
   const setInfoPick = useCallback((value: string) => {
     setInfoPickRaw(value);
@@ -1684,6 +1717,20 @@ const DisplayHud: React.FC = () => {
     if (!infoPick || !builtInTheme) return null;
     // No theme in it: the theme comes from the website's pick (overlayInfo.ts).
     const query = 'view=Info&followSelected=true';
+    if (permanentOn) return overlayUrl(`/public/live/${syncKey}?${query}`);
+    const matchId = liveMatchId || schedMatchIds[0];
+    if (!matchId) return null;
+    const sched = schedMatchIds.length ? `&scheduleMatches=${encodeURIComponent(schedMatchIds.join(','))}` : '';
+    return overlayUrl(`/public/tournament/${tournamentId}/round/${roundId}/match/${matchId}?${query}${sched}`);
+  };
+
+  // The scene editor's live preview: the pick's own overlay link in the theme
+  // given, with no result controller under it.
+  const scenePreviewUrl = (pick: string, theme: string | null): string | null => {
+    const t = resolveInfoPick(pick);
+    const th = theme || builtInTheme;
+    if (!t || !th) return null;
+    const query = `view=${encodeURIComponent(t.renderView)}&theme=${encodeURIComponent(th)}&followSelected=true&controls=0`;
     if (permanentOn) return overlayUrl(`/public/live/${syncKey}?${query}`);
     const matchId = liveMatchId || schedMatchIds[0];
     if (!matchId) return null;
@@ -2028,20 +2075,26 @@ const DisplayHud: React.FC = () => {
                           <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
                           PERMANENT LINKS
                         </button>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={logoFlagOn}
-                          className={`hd-switch ${logoFlagOn ? 'on' : ''}`}
-                          onClick={toggleLogoFlag}
-                          disabled={logoFlagBusy}
-                          title={logoFlagOn
-                            ? 'Switch off: every theme shows the team logo only'
-                            : 'Switch on: every theme alternates each team logo with its flag'}
-                        >
-                          <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
-                          SWITCH FLAGS
-                        </button>
+                        <div className="hd-seg" role="radiogroup" aria-label="Logo / flag">
+                          {([
+                            ['flag', 'FLAGS', 'Every theme shows only the team flag (teams with no flag keep their logo)'],
+                            ['logo', 'LOGO', 'Every theme shows only the team logo'],
+                            ['switch', 'LOGO + FLAG', 'Every theme alternates each team logo with its flag, on the EVERY … SEC timer'],
+                          ] as const).map(([mode, label, tip]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              role="radio"
+                              aria-checked={logoFlagMode === mode}
+                              className={`hd-switch ${logoFlagMode === mode ? 'on' : ''}`}
+                              onClick={() => pickLogoFlagMode(mode)}
+                              disabled={logoFlagBusy}
+                              title={tip}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
                         <button
                           type="button"
                           role="switch"
@@ -2067,8 +2120,8 @@ const DisplayHud: React.FC = () => {
                         </button>
                         <label
                           className="hd-switch"
-                          style={{ gap: 6, cursor: 'default', opacity: logoFlagOn ? 1 : 0.5 }}
-                          title="How long the logo and the flag each stay before switching (1-60 seconds, default 5)"
+                          style={{ gap: 6, cursor: 'default', opacity: logoFlagMode === 'switch' ? 1 : 0.5 }}
+                          title="LOGO + FLAG: how long the logo and the flag each stay before switching (1-60 seconds, default 5)"
                         >
                           EVERY
                           <input
@@ -2084,6 +2137,23 @@ const DisplayHud: React.FC = () => {
                             style={{ width: 52, padding: '2px 6px', background: '#111215', color: 'inherit', border: '1px solid #3a3c42', borderRadius: 4, font: 'inherit', textAlign: 'center' }}
                           />
                           SEC
+                        </label>
+                        <label
+                          className="hd-switch"
+                          style={{ gap: 6, cursor: 'default', opacity: logoFlagMode === 'switch' ? 1 : 0.5 }}
+                          title="LOGO + FLAG: how the logo and the flag change into each other on every overlay"
+                        >
+                          EFFECT
+                          <select
+                            aria-label="Logo / flag effect"
+                            value={logoFlagEffect}
+                            disabled={logoFlagBusy}
+                            onChange={(e) => pickLogoFlagEffect(logoEffectOf(e.target.value))}
+                            style={{ padding: '2px 6px', background: '#111215', color: 'inherit', border: '1px solid #3a3c42', borderRadius: 4, font: 'inherit', cursor: 'pointer' }}
+                          >
+                            {LOGO_EFFECTS.map((fx) => <option key={fx.id} value={fx.id}>{fx.label.toUpperCase()}</option>)}
+                          </select>
+                          <LogoEffectPreview effect={logoFlagEffect} size={22} />
                         </label>
                         {permanentOn && (
                           <div className="hd-sync-note">
@@ -2150,6 +2220,8 @@ const DisplayHud: React.FC = () => {
                           )}
                         />
                       )}
+                      {/* Labelled pictures of this tournament, each an OBS browser link (AssetsGroup.tsx). */}
+                      {tournamentId && <AssetsGroup key={tournamentId} tournamentId={tournamentId} />}
                     </div>
                   )}
                 </div>
@@ -2159,14 +2231,20 @@ const DisplayHud: React.FC = () => {
         )}
       </div>
       {rotationOpen && builtInTheme && (
-        <InfoRotationModal
+        <InfoSceneEditor
           groups={infoGroups}
           themes={builtinThemes}
-          initial={rotationDraft}
-          active={infoRotation}
+          initial={sceneInitial}
+          initialScene={infoScene}
+          background={tournamentBackground || infoScene.background}
+          tournamentName={infoBgTournament?.tournamentName}
+          active={!!infoRotation}
           saving={rotationSaving}
           error={rotationError}
-          onSave={saveRotation}
+          tournamentId={tournamentId || ''}
+          previewUrl={scenePreviewUrl}
+          onSave={saveScene}
+          controllerUrl={infoLink() ? `${infoLink()}&controls=1` : null}
           onStop={() => { pushInfoPick(infoPick); setRotationOpen(false); }}
           onClose={() => setRotationOpen(false)}
         />

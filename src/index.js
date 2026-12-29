@@ -1,4 +1,8 @@
-// First: holds requestAnimationFrame while an OBS source is hidden (must run before framer-motion loads).
+// Very first: no console output at all in production builds (debug=1 in the
+// URL keeps it); then, for dev builds, only localhost prints.
+import './silenceConsole';
+import './utils/consoleGate';
+// Then: holds requestAnimationFrame while an OBS source is hidden (must run before framer-motion loads).
 import './dashboard/visibilityGateInstall';
 import React from 'react';
 import ReactDOM from 'react-dom/client';

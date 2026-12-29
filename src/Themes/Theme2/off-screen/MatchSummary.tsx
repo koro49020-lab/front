@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { computeMatchTotals } from '../../shared/hooks/matchTotals';
+import { cdnImg } from '../../shared/cdnImage';
 // NOTE: no socket here — PublicThemeRenderer owns the single connection and
 // passes freshly-merged `matchData` down as a prop.
 
@@ -356,7 +357,7 @@ const MatchSummary: React.FC<MatchSummaryProps> = ({ tournament, round, match, m
         <div className="relative flex items-stretch">
           <div className="w-[150px] h-[150px] flex items-center justify-center" style={{ background: themeGrad, clipPath: CUT_BOLT }}>
             {tournament?.torLogo ? (
-              <img src={tournament.torLogo} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
             ) : (
               <Bolt size={58} color="#fff" className="-ml-[14px]" />
             )}

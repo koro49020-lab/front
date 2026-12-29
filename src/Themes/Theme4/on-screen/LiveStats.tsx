@@ -1,7 +1,21 @@
-import React from 'react';
+import React, { memo, useContext } from 'react';
 import SmashPointBar from '../../shared/components/SmashPointBar';
 import { useSortedTeams, isPlayerDead, Player, MatchData, SortedTeam } from '../../shared/hooks/unsortteams';
-import { useRecallEvents } from '../../shared/hooks/recallEvents';
+import { useRecallEvents, useRecallsUsed, RecallEvent } from '../../shared/hooks/recallEvents';
+import {
+  LiveRowKeyframes,
+  useTransitionReady,
+  reorderTransition,
+  useEntranceDelay,
+  useEliminationFlash,
+  EliminatedWipe,
+  RecallLeftContext,
+  RecallColumn,
+  RecallLegendKey,
+  RECALL_COL_W,
+  fitRowHeight,
+  stableRows,
+} from '../../shared/components/liveRowFx';
 import TeamRecallOverlay from '../../shared/components/TeamRecallOverlay';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 // NOTE: SocketManager import removed, along with the six manual event
@@ -46,6 +60,155 @@ interface LiveStatsProps {
   overallData?: any;
 }
 
+const PANEL_LEFT = 1607;
+const LIST_TOP = 288;
+
+const deadFilter = (dead: boolean) => (dead ? 'grayscale(100%) brightness(0.7)' : 'none');
+
+// ─────────────────────────────────────────────
+// TeamRow — Theme4 look; Theme2/8/9 behaviour:
+//   rank climb (top transition), entrance, ELIMINATED wipe, RECALLED banner,
+//   recall-left bolts (Rondo, in a tab left of the row), pts/kills tick.
+// ─────────────────────────────────────────────
+interface TeamRowProps {
+  team: any;
+  index: number;
+  rowHeight: number;
+  baseHealthBar: number;
+  apiEnabled: boolean;
+  primaryColor: string;
+  secondaryColor: string;
+  transitionReady: boolean;
+  recallEvents: RecallEvent[];
+}
+
+const TeamRowBase = ({ team, index, rowHeight, baseHealthBar, apiEnabled, primaryColor, secondaryColor, transitionReady, recallEvents }: TeamRowProps) => {
+  const elim = useEliminationFlash(team.isAllDead);
+  const entranceDelay = useEntranceDelay(index);
+  const recall = useContext(RecallLeftContext);
+  const dead = !!team.isAllDead;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: `${LIST_TOP + index * rowHeight}px`,
+        left: `${PANEL_LEFT}px`,
+        width: '311px',
+        height: `${rowHeight}px`,
+        transition: reorderTransition(transitionReady),
+      }}
+    >
+      {/* Recall left (Rondo) — tab on the left of the row, one bolt per player */}
+      {recall.on && (
+        <div
+          style={{
+            position: 'absolute',
+            right: '100%',
+            top: 0,
+            width: RECALL_COL_W,
+            height: '100%',
+            display: 'flex',
+            backgroundColor: 'rgba(0,0,0,0.8)',
+            borderRight: `2px solid ${primaryColor}`,
+            boxSizing: 'border-box',
+          }}
+        >
+          <RecallColumn players={team.players} height={Math.round(rowHeight * 0.7)} dim={dead} fill={secondaryColor} edge={primaryColor} />
+        </div>
+      )}
+      <div
+        className="lrx-row"
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          backgroundColor: 'rgba(0,0,0,0.8)',
+          color: 'white',
+          display: 'flex',
+          alignItems: 'center',
+          padding: '0 10px',
+          fontSize: '27px',
+          fontFamily: 'AGENCYB',
+          animationDelay: `${entranceDelay}ms`,
+        }}
+      >
+        <TeamRecallOverlay recallEvents={recallEvents} teamId={String(team._id ?? team.teamId ?? '')} rowHeight={rowHeight} />
+
+        <span style={{ filter: deadFilter(dead) }} className='absolute w-[20px] left-[14px] text-center text-[26px]'>{index + 1}</span>
+
+        <span
+          style={{ background: `linear-gradient(135deg, ${primaryColor}, #000)` }}
+          className=' w-[131px] h-[100%] absolute left-[48px] pl-[37px] text-[26px] z-10'
+        >
+          <div className='w-[30px] h-[30px] absolute left-[4px] top-[5px] '>
+            <TeamLogo style={{ filter: deadFilter(dead) }} logo={team.teamLogo} flag={team.teamFlag} alt="" className='w-[100%] h-[100%]' />
+          </div>
+          <span style={{ filter: deadFilter(dead) }}>{team.teamTag}</span>
+        </span>
+
+        <div className="w-[580px] h-full relative left-[116px] flex items-center justify-center text-center">
+          <div className="flex gap-[3px] w-[50px] items-center justify-center relative left-[-10px] mt-[4px]" style={{ height: `${baseHealthBar}px` }}>
+            {team.players.length === 0 ? (
+              <div className="text-white text-[20px] font-bold">MISS</div>
+            ) : (
+              team.players.map((player: Player) => {
+                const isDead = isPlayerDead(player);
+                const isAlive = [0, 1, 2, 3].includes(player.liveState);
+                const isKnocked = player.liveState === 4;
+                let barHeight = 0;
+                let barColor = '';
+                if (!isDead && (isKnocked || isAlive)) {
+                  const ratio = apiEnabled ? Math.max(0, Math.min(1, player.health / (player.healthMax || 100))) : 1;
+                  barHeight = ratio * baseHealthBar;
+                  barColor = isKnocked ? primaryColor : secondaryColor; // knocked → PRIMARY, alive → SECONDARY
+                }
+                return (
+                  <div key={player._id} className="relative w-[10px] bg-gray-600" style={{ height: `${baseHealthBar}px` }}>
+                    <div className="absolute bottom-0 w-full transition-all duration-300" style={{ height: `${barHeight}px`, backgroundColor: barColor }} />
+                  </div>
+                );
+              })
+            )}
+          </div>
+          <div className='w-[90px] flex'>
+            <div style={{ filter: deadFilter(dead) }} className="w-[0px] text-center text-[21px]">
+              <span key={team.totalKills} className="lrx-tick">{team.totalKills}</span>
+            </div>
+            <div style={{ filter: deadFilter(dead) }} className="w-[80px] text-center ml-[px] text-[21px]">
+              <span key={team.totalPoints} className="lrx-tick">{team.totalPoints}</span>
+            </div>
+          </div>
+        </div>
+
+        {elim.show && (
+          <EliminatedWipe
+            key={elim.key}
+            background={`linear-gradient(135deg, ${primaryColor}, #000)`}
+            rowHeight={rowHeight}
+            onDone={elim.onDone}
+          />
+        )}
+      </div>
+    </div>
+  );
+};
+// a live tick re-renders only the rows whose team changed
+const TeamRow = memo(TeamRowBase);
+
+const TeamRows = (props: Omit<TeamRowProps, 'team' | 'index' | 'transitionReady'> & { teams: SortedTeam[]; matchId: string | null }) => {
+  const { teams, matchId, ...rest } = props;
+  const transitionReady = useTransitionReady();
+  return (
+    <>
+      {stableRows(teams).map(({ team, index }) => (
+        // matchId in the key → rows remount on a match switch (no state leaks)
+        <TeamRow key={`${matchId ?? 'nomatch'}:${team._id}`} team={team} index={index} transitionReady={transitionReady} {...rest} />
+      ))}
+    </>
+  );
+};
+
 const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchData, overallData }) => {
   // Matches the old behavior: matchNo 1 (first match of the round) never
   // folded in overall standings, only live in-match points/kills.
@@ -56,15 +219,12 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'liveUntilDead');
   // Shared per-player recall detection — isRondoMap-gated internally.
   const recallEvents = useRecallEvents(matchData, match);
+  // Recall left (Rondo): server recallsUsed per player, same as Theme2/8/9.
+  const recallInfo = useRecallsUsed(matchData, match, recallEvents);
+  // Whole-pixel rows that always leave room for the legend + Smash bar.
+  const rowHeight = fitRowHeight(sortedTeams.length, 1080 - LIST_TOP - 20 - 34 - 12, 40, 28);
 
-  const ROW_HEIGHT = 100;
-  const START_Y = 50;
-  const TOTAL_HEIGHT = 2160;
-  const AVAILABLE_HEIGHT = TOTAL_HEIGHT - START_Y;
-  const contentHeight = sortedTeams.length * ROW_HEIGHT;
-  const scale = contentHeight > AVAILABLE_HEIGHT ? AVAILABLE_HEIGHT / contentHeight : 1;
-
-  const baseHealthBar = 36; // original health bar height
+  const baseHealthBar = Math.round(rowHeight * 0.9); // 36 at the designed 40 px row
 
   if (!matchData) {
     return (
@@ -75,7 +235,31 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   }
 
   return (
+    <RecallLeftContext.Provider value={recallInfo}>
     <div style={{ position: 'relative', width: '1920px', height: '1080px', backgroundColor: '' }}>
+      <LiveRowKeyframes />
+      {/* RECALL header tab (Rondo) — sits left of the header, over the bolt tabs */}
+      {recallInfo.on && (
+        <div
+          style={{
+            position: 'absolute',
+            left: PANEL_LEFT - RECALL_COL_W,
+            top: 247,
+            width: RECALL_COL_W,
+            height: 41,
+            background: `linear-gradient(90deg, #000, ${tournament?.primaryColor || '#F7BC1F'})`,
+            color: '#fff',
+            fontFamily: 'AGENCYB',
+            fontWeight: 'bold',
+            fontSize: 15,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          RECALL
+        </div>
+      )}
       <svg width="1920" height="1080" viewBox="0 0 1920 1080" fill="none" xmlns="http://www.w3.org/2000/svg">
         <rect x="1607" y="247" width="48" height="41" fill="white"/>
         <rect x="1607" y="247" width="48" height="41" fill="white"/>
@@ -153,163 +337,22 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
           </clipPath>
         </defs>
       </svg>
-      {sortedTeams.map((team, index) => (
-        <div key={team._id} style={{
-          position: 'absolute',
-          top: `${288 + index * 40}px`,
-          left: '1607px',
-          width: '311px',
-          height: '40px',
-          backgroundColor: 'rgba(0,0,0,0.8)',
-          color: 'white',
-          display: 'flex',
-          alignItems: 'center',
-          padding: '0 10px',
-          fontSize: '27px',
-          fontFamily: 'AGENCYB'
-        }}>
-          <TeamRecallOverlay recallEvents={recallEvents} teamId={String(team._id ?? (team as any).teamId ?? '')} rowHeight={40} />
-
-          <span
-           style={{
-                  
-        filter: (team as any).isAllDead
-  ? 'grayscale(100%) brightness(0.7)'
-  : 'none',
-        }}
-          className='absolute w-[20px] left-[14px] text-center text-[26px]'>{index + 1}</span>
-         
-           <span 
-
-           style={{
-                  
-
-background: `linear-gradient(135deg, ${tournament.primaryColor || '#000'}, #000)`
-        }}
-           className=' w-[131px] h-[100%] absolute left-[48px] pl-[37px] text-[26px] z-10'>
-             <div  className='w-[30px] h-[30px] absolute left-[4px] top-[5px] '>
-         <TeamLogo 
-         
-         style={{
-                  filter: (team as any).isAllDead
-  ? 'grayscale(100%) brightness(0.7)'
-  : 'none',
-         }}
-         logo={team.teamLogo} flag={team.teamFlag} alt="" className='w-[100%] h-[100%]' />
-         </div>
-            <span
-            
-            style={{
-              filter: (team as any).isAllDead
-  ? 'grayscale(100%) brightness(0.7)'
-  : 'none',
-            }}>
-            {team.teamTag}
-            </span>
-            </span>
-       <div className="w-[580px] h-full relative left-[116px] flex items-center justify-center text-center">
-        <div className="flex gap-[3px] w-[50px] items-center justify-center relative left-[-10px] mt-[4px]" style={{ height: `${baseHealthBar}px` }}>
-  {team.players.length === 0 ? (
-  <div className="text-white text-[20px] font-bold">MISS</div>
-) : (
-  team.players.map((player: Player) => {
-    const isDead = isPlayerDead(player);
-    const isAlive = [0, 1, 2, 3].includes(player.liveState);
-    const isKnocked = player.liveState === 4;
-    const useApiHealth = round?.apiEnable === true;
-
-    const primaryColor = tournament.primaryColor || '#fc030f';
-    const secondaryColor = tournament.secondaryColor || '#fff600';
-
-    let barHeight = 0;
-    let barColor = '';
-
-    if (useApiHealth) {
-      if (isDead) {
-        barHeight = 0;
-        barColor = '';
-      } 
-      else if (isKnocked) {
-        const healthRatio = Math.max(
-          0,
-          Math.min(1, player.health / (player.healthMax || 100))
-        );
-        barHeight = healthRatio * baseHealthBar;
-        barColor = primaryColor; // 🔥 Knocked → PRIMARY
-      } 
-      else if (isAlive) {
-        const healthRatio = Math.max(
-          0,
-          Math.min(1, player.health / (player.healthMax || 100))
-        );
-        barHeight = healthRatio * baseHealthBar;
-        barColor = secondaryColor; // ❤️ Alive → SECONDARY
-      }
-    } 
-    else {
-      if (isDead) {
-        barHeight = 0;
-        barColor = '';
-      } 
-      else if (isKnocked) {
-        barHeight = baseHealthBar;
-        barColor = primaryColor; // 🔥 Knocked → PRIMARY
-      } 
-      else if (isAlive) {
-        barHeight = baseHealthBar;
-        barColor = secondaryColor; // ❤️ Alive → SECONDARY
-      }
-    }
-
-    return (
-      <div
-        key={player._id}
-        className="relative w-[10px] bg-gray-600"
-        style={{ height: `${baseHealthBar}px` }}
-      >
-        {/* Health bar */}
-        <div
-          className="absolute bottom-0 w-full transition-all duration-300"
-          style={{
-            height: `${barHeight}px`,
-            backgroundColor: barColor
-          }}
-        />
-      </div>
-    );
-  })
-)}
-
-  </div>
-<div className='w-[90px] flex'>
-  <div 
-  style={{
-            filter: (team as any).isAllDead
-  ? 'grayscale(100%) brightness(0.7)'
-  : 'none',
-  }}
-  className="w-[0px] text-center text-[21px]">
-    {team.totalKills}
-  </div>
-
-  <div 
-  style={{        filter: (team as any).isAllDead
-  ? 'grayscale(100%) brightness(0.7)'
-  : 'none',}}
-  className="w-[80px] text-center ml-[px] text-[21px]">
-    {team.totalPoints}
-  </div>
-  </div>
-</div>
-
-</div>
-))}
+      <TeamRows
+        teams={sortedTeams}
+        matchId={matchData?._id ?? null}
+        rowHeight={rowHeight}
+        baseHealthBar={baseHealthBar}
+        apiEnabled={round?.apiEnable === true}
+        primaryColor={tournament.primaryColor || '#fc030f'}
+        secondaryColor={tournament.secondaryColor || '#fff600'}
+        recallEvents={recallEvents}
+      />
 {/* White box after last team */}
 <div 
 className='pl-[20px]'
 style={{
 position: 'absolute',
-top: `${288 + sortedTeams.length * 40}px`,
+top: `${LIST_TOP + sortedTeams.length * rowHeight}px`,
 left: '1607px',
 width: '311px',
 height: '20px',
@@ -342,12 +385,18 @@ className='w-[15px] h-[15px] bg-[#fff600]'></div>
 <div className='w-[15px] h-[15px] bg-gray-600'></div>
 <div className='ml-[3px] font-[AGENCYB]'> ELIMINATED</div>
 </div>
+{recallInfo.on && (
+  <div className='flex items-center ml-[14px] font-[AGENCYB]'>
+    <RecallLegendKey size={14} label="" fill={tournament.secondaryColor || '#fff600'} edge={tournament.primaryColor || '#fc030f'} spentEdge="#555" />
+  </div>
+)}
 </div>
 {/* Smash Point under the legend: shown only when set for this match. */}
-<div style={{ position: 'absolute', top: `${312 + sortedTeams.length * 40}px`, left: '1607px', width: '311px' }}>
+<div style={{ position: 'absolute', top: `${LIST_TOP + 24 + sortedTeams.length * rowHeight}px`, left: '1607px', width: '311px' }}>
   <SmashPointBar match={match} tournament={tournament} height={34} />
 </div>
 </div>
+    </RecallLeftContext.Provider>
   );
 };
 

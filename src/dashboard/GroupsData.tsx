@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaLink, FaUserEdit, FaFileCsv, FaMagic, FaCopy } from "react-icons/fa";
+import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaLink, FaUserEdit, FaFileCsv, FaMagic, FaCopy, FaCamera } from "react-icons/fa";
 import { parseSlotList, looksLikeCsv, teamMatchScore, pickAutoMatch, fallbackQuery } from "./slotListParser";
 import { useParams } from "react-router-dom";
 import Papa from "papaparse";
@@ -9,6 +9,7 @@ import { getOrFetch, setCache, removeCache, teamsListCacheKey } from "./cache";
 import { useTeamEditLink } from "./teamEditCodes";
 import { flagCodeFromCell } from "../utils/countryFlags";
 import { countryFlagUrl, flagThumb, flagCodeFromUrl } from "../components/FlagPicker";
+import { uploadToCloudinary, UPLOAD_PRESETS } from "../utils/cloudinaryUpload.tsx";
 
 // The team's flag beside its logo. Hidden when the team has none or the
 // picture fails to load.
@@ -21,6 +22,9 @@ const TeamFlag: React.FC<{ flag?: string; size?: number }> = ({ flag, size = 14 
 
 // The Teams page's own form (logo, flag, players, photos), loaded only when
 // a team is edited or created from here.
+// OCR of the in-game team list (Tesseract) only loads when opened.
+const SlotListScanModal = React.lazy(() => import("./SlotListScanModal"));
+const ImageStudio = React.lazy(() => import("./imageStudio/ImageStudio"));
 const TeamFormStandalone = React.lazy(() => import("./MainTeams").then(m => ({ default: m.TeamFormStandalone })));
 
 
@@ -962,6 +966,15 @@ const STYLES = `
 
 /* ── No match ── */
 
+.gx-bulk-newteam {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--gx-red, #E11D2E);
+  background: rgba(225, 29, 46, 0.05);
+}
 .gx-bulk-nomatch {
   display: flex;
   align-items: center;
@@ -1580,6 +1593,73 @@ const BulkAddModal: React.FC<{
     setFindResults([]);
   }, []);
 
+  // ── New team straight from a not-found row ──
+  // Name + tag (prefilled from the paste) and an optional logo, saved as a
+  // real team without leaving this box; the row then holds it, marked.
+  interface NewTeamDraft { name: string; tag: string; logo: string | null; busy: '' | 'logo' | 'save'; error: string | null }
+  const [drafts, setDrafts] = useState<Record<number, NewTeamDraft>>({});
+  const [logoStudio, setLogoStudio] = useState<{ row: number; file: File; id: number } | null>(null);
+  const newLogoInput = useRef<HTMLInputElement>(null);
+  const newLogoRow = useRef<number | null>(null);
+  const patchDraft = useCallback((i: number, patch: Partial<NewTeamDraft>) => {
+    setDrafts(prev => (prev[i] ? { ...prev, [i]: { ...prev[i], ...patch } } : prev));
+  }, []);
+  const openDraft = useCallback((i: number, name: string, tag: string) => {
+    setDrafts(prev => (prev[i] ? prev : { ...prev, [i]: { name, tag, logo: null, busy: '', error: null } }));
+  }, []);
+  const closeDraft = useCallback((i: number) => {
+    setDrafts(prev => { const next = { ...prev }; delete next[i]; return next; });
+  }, []);
+  const askNewLogo = useCallback((i: number) => { newLogoRow.current = i; newLogoInput.current?.click(); }, []);
+  const uploadNewLogo = useCallback(async (_target: string, _kind: unknown, blob: Blob, filename: string) => {
+    const i = logoStudio?.row;
+    if (i == null) return;
+    patchDraft(i, { busy: 'logo', error: null });
+    try {
+      const url = await uploadToCloudinary(blob, 'teams/logos', UPLOAD_PRESETS.logo, filename);
+      patchDraft(i, { logo: url, busy: '' });
+    } catch (err: any) {
+      patchDraft(i, { busy: '', error: err?.message || 'Logo upload failed' });
+      throw err;
+    }
+  }, [logoStudio, patchDraft]);
+  const saveNewTeam = useCallback(async (i: number) => {
+    const d = drafts[i];
+    if (!d || d.busy) return;
+    const teamFullName = d.name.trim();
+    const teamTag = d.tag.trim();
+    if (!teamFullName || !teamTag) { patchDraft(i, { error: 'Team name and tag are both needed' }); return; }
+    patchDraft(i, { busy: 'save', error: null });
+    let body: BulkImportResponse;
+    try {
+      body = (await api.post<BulkImportResponse>('/teams/bulk-import', {
+        teams: [{
+          teamFullName, teamTag,
+          ...(d.logo ? { logo: d.logo } : {}),
+          players: [{ playerName: `${teamTag} Player 1`, playerId: placeholderPlayerId() }],
+          action: 'create',
+        }],
+      })).data;
+    } catch (err: any) {
+      body = err?.response?.data || {};
+      if (!body.failed) { patchDraft(i, { busy: '', error: err?.response?.data?.error || 'Could not create the team' }); return; }
+    }
+    const t = (body.created || [])[0];
+    if (!t) { patchDraft(i, { busy: '', error: body.failed?.[0]?.reason || 'Could not create the team' }); return; }
+    const team: Team = { _id: t._id, teamFullName: t.teamFullName, teamTag: t.teamTag, logo: t.logo, teamFlag: t.teamFlag };
+    onTeamsCreated?.();
+    setResponse(prev => {
+      if (!prev) return prev;
+      const wasUnmatched = prev.results[i].matches.length === 0;
+      const results = prev.results.map((r, k) => (k === i ? { ...r, matches: [team, ...r.matches] } : r));
+      return wasUnmatched
+        ? { ...prev, results, matchedRows: prev.matchedRows + 1, unmatchedRows: Math.max(0, prev.unmatchedRows - 1) }
+        : { ...prev, results };
+    });
+    setMarkedByRow(prev => ({ ...prev, [i]: team._id }));
+    closeDraft(i);
+  }, [drafts, patchDraft, closeDraft, onTeamsCreated]);
+
   const visibleRows = useMemo(() => {
     if (!response) return [] as number[];
     const q = rowFilter.trim().toLowerCase();
@@ -1762,6 +1842,18 @@ const BulkAddModal: React.FC<{
           </span>
           <button className="gx-close-btn" onClick={onClose} aria-label="Close"><FaTimes size={13} /></button>
         </div>
+        <input
+          ref={newLogoInput}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            const row = newLogoRow.current;
+            if (file && row != null) setLogoStudio({ row, file, id: Date.now() });
+          }}
+        />
         <div className="gx-modal-body">
           {!response ? (
             <>
@@ -1905,9 +1997,36 @@ const BulkAddModal: React.FC<{
                         <button type="button" className="gx-bulk-find" style={{ marginTop: 6 }} onClick={() => setFindRow(null)}>Close search</button>
                       </div>
                     )}
-                    {row.matches.length === 0 ? (
-                      findRow !== i && <div className="gx-bulk-nomatch"><FaTimes size={10} /> No match found</div>
-                    ) : (
+                    {drafts[i] ? (
+                      <div className="gx-bulk-newteam">
+                        <div className="gx-bulk-newteam-logo" title="Team logo">
+                          {drafts[i].logo
+                            ? <img src={drafts[i].logo!} alt="" className="gx-card-logo" style={{ width: 40, height: 40 }} />
+                            : <div className="gx-card-logo-placeholder" style={{ width: 40, height: 40 }}>{drafts[i].tag.slice(0, 2) || '?'}</div>}
+                        </div>
+                        <input className="gx-search" style={{ paddingLeft: 10, flex: '2 1 140px' }} value={drafts[i].name} placeholder="Team name"
+                          aria-label="New team name" onChange={e => patchDraft(i, { name: e.target.value, error: null })} />
+                        <input className="gx-search gx-mono" style={{ paddingLeft: 10, flex: '1 1 70px' }} value={drafts[i].tag} placeholder="Tag"
+                          aria-label="New team tag" onChange={e => patchDraft(i, { tag: e.target.value, error: null })}
+                          onKeyDown={e => { if (e.key === 'Enter') void saveNewTeam(i); }} />
+                        <button type="button" className="gx-btn-ghost" style={{ padding: '7px 10px', fontSize: 12 }} disabled={!!drafts[i].busy} onClick={() => askNewLogo(i)}>
+                          {drafts[i].busy === 'logo' ? <><FaSpinner size={10} className="gx-spin" /> Uploading…</> : <><FaUpload size={10} /> {drafts[i].logo ? 'Change logo' : 'Logo'}</>}
+                        </button>
+                        <button type="button" className="gx-btn-primary" style={{ padding: '7px 12px', fontSize: 12 }} disabled={!!drafts[i].busy} onClick={() => void saveNewTeam(i)}>
+                          {drafts[i].busy === 'save' ? <><FaSpinner size={10} className="gx-spin" /> Saving…</> : <><FaCheck size={10} /> Save team</>}
+                        </button>
+                        <button type="button" className="gx-bulk-find" disabled={!!drafts[i].busy} onClick={() => closeDraft(i)}>Cancel</button>
+                        {drafts[i].error && <div style={{ color: 'var(--gx-red)', fontSize: 11, flexBasis: '100%' }}>{drafts[i].error}</div>}
+                      </div>
+                    ) : row.matches.length === 0 && findRow !== i ? (
+                      <div className="gx-bulk-nomatch">
+                        <FaTimes size={10} /> No match found
+                        <button type="button" className="gx-bulk-find" style={{ marginLeft: 'auto' }} onClick={() => openDraft(i, row.teamName, row.teamTag)}>
+                          <FaPlus size={9} /> Create this team
+                        </button>
+                      </div>
+                    ) : null}
+                    {row.matches.length === 0 ? null : (
                       <>
                         {row.matches.map(m => (
                           <div
@@ -1989,6 +2108,21 @@ const BulkAddModal: React.FC<{
           )}
         </div>
       </div>
+      {logoStudio && (
+        <div onClick={e => e.stopPropagation()}>
+          <React.Suspense fallback={null}>
+            <ImageStudio
+              key={logoStudio.id}
+              title="Team logo"
+              initialFiles={[logoStudio.file]}
+              initialTarget="logo"
+              targets={[{ value: 'logo', label: 'Team logo', kind: 'logo' }]}
+              uploadOne={uploadNewLogo as any}
+              onClose={() => setLogoStudio(null)}
+            />
+          </React.Suspense>
+        </div>
+      )}
     </div>,
     document.body
   );
@@ -2011,6 +2145,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
   const [mobileShowGroups, setMobileShowGroups] = useState(false);
   // 'add' = normal Bulk add; 'update' = Update-from-CSV on a saved group (add-only).
   const [showBulkModal, setShowBulkModal] = useState<false | 'add' | 'update'>(false);
+  const [showScanModal, setShowScanModal] = useState(false);
   const [bulkNotice, setBulkNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false); // synchronous guard, closes the double-click race that state alone can't
@@ -2423,6 +2558,9 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
                     <button className="gx-btn-ghost gx-bulk-btn" onClick={() => setShowBulkModal('add')} title="Paste a slot list in any format, or a CSV">
                       <FaPaste size={12} /> Paste slot list
                     </button>
+                    <button className="gx-btn-ghost gx-bulk-btn" onClick={() => setShowScanModal(true)} title="Screenshots of the in-game team list: slot numbers + player names → teams with their slots">
+                      <FaCamera size={12} /> Scan in-game list
+                    </button>
                     <button className="gx-btn-ghost gx-bulk-btn" onClick={() => setTeamEditor({ teamId: null })} title="Create a full team (logo, flag, players, photos) and add it to this group">
                       <FaPlus size={11} /> New team
                     </button>
@@ -2623,6 +2761,15 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
               // A team made while building a group goes straight into it.
               if (isNew && showForm) toggleTeam(lite);
             }}
+          />
+        </React.Suspense>
+      )}
+      {showScanModal && (
+        <React.Suspense fallback={null}>
+          <SlotListScanModal
+            onClose={() => setShowScanModal(false)}
+            onApply={marked => handleBulkApply(marked, false)}
+            groupLabel={groupName}
           />
         </React.Suspense>
       )}

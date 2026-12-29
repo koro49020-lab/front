@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -148,7 +149,7 @@ const MatchDataComponent: React.FC<MatchDataProps> = ({ tournament, round, match
         >
           <div className="flex items-center gap-[18px]">
             {tournament.torLogo && (
-              <img src={tournament.torLogo} alt="" className="h-[54px] w-auto object-contain" />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="h-[54px] w-auto object-contain" />
             )}
             <div className="flex flex-col leading-none">
               <span className="font-bebas text-white text-[28px] tracking-[0.03em]">
@@ -222,7 +223,7 @@ const MatchDataComponent: React.FC<MatchDataProps> = ({ tournament, round, match
                   }}
                 >
                   <img
-                    src={playerPhoto(player.picUrl) ? player.picUrl : '/def_char.avif'}
+                    src={playerPhoto(player.picUrl) || '/def_char.avif'}
                     alt={player.playerName}
                     className="w-full h-full object-cover"
                   />

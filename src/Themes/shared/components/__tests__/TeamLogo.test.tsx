@@ -57,6 +57,26 @@ describe('TeamLogo logo <-> flag switcher', () => {
     act(() => { applyLogoFlagSetting({ on: true, seconds: 5, stamp: Date.now() + 1 }); });
   });
 
+  it('3-way mode: flag only, logo only, then back to switching', () => {
+    act(() => { applyLogoFlagSetting({ on: true, mode: 'flag', seconds: 5, stamp: 1e12 + 10 }); });
+    const { container } = render(<div><TeamLogo logo="/a.png" flag="/fa.png" /><TeamLogo logo="/b.png" flag="" /></div>);
+    const imgs = () => Array.from(container.querySelectorAll('img')).map((i) => i.getAttribute('src'));
+    expect(imgs()).toEqual(['/fa.png', '/b.png']); // no flag = logo
+    act(() => { jest.advanceTimersByTime(5_010); });
+    expect(imgs()).toEqual(['/fa.png', '/b.png']); // no timer in flag mode
+    act(() => { applyLogoFlagSetting({ on: false, mode: 'logo', seconds: 5, stamp: 1e12 + 20 }); });
+    expect(imgs()).toEqual(['/a.png', '/b.png']);
+    act(() => { jest.advanceTimersByTime(5_010); });
+    expect(imgs()).toEqual(['/a.png', '/b.png']);
+    // an older answer with no mode: on = switch
+    act(() => { applyLogoFlagSetting({ on: true, seconds: 5, stamp: 1e12 + 30 }); });
+    jest.setSystemTime(new Date(35_000)); // 35 / 5 = 7, odd = flag half
+    act(() => { jest.advanceTimersByTime(5_010); }); // 40 s: logo half
+    expect(imgs()).toEqual(['/a.png', '/b.png']);
+    act(() => { jest.advanceTimersByTime(5_010); });
+    expect(imgs()).toEqual(['/fa.png', '/b.png']);
+  });
+
   it('realFlag treats default placeholders as no flag', () => {
     expect(realFlag('/def_flag.avif')).toBe('');
     expect(realFlag('https://x/y/def_flag.png')).toBe('');

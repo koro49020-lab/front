@@ -43,6 +43,8 @@ export interface InsertPanelProps {
   onImportCode?(): void;
   /** A short message for the user (a part was wrapped in a new list…). */
   onNote?(message: string): void;
+  /** New shell, Simple mode: Templates and Live parts come first. (HTML/Code inserts are hidden by not passing onImportCss / onImportCode.) */
+  templatesFirst?: boolean;
 }
 
 /** Where new elements go (see ops.insertionTarget), plus the parent's area to place them in. */
@@ -56,7 +58,7 @@ export function insertTarget(doc: LayoutDocument, selected: string[]): { parentI
   return { parentId: el.id, index: t.index, area };
 }
 
-export const InsertPanel = memo(function InsertPanel({ doc, selected, disabled, onInsert, onImportCss, onImportCode, onNote }: InsertPanelProps) {
+export const InsertPanel = memo(function InsertPanel({ doc, selected, disabled, onInsert, onImportCss, onImportCode, onNote, templatesFirst }: InsertPanelProps) {
   const [partQuery, setPartQuery] = useState('');
   const { memory, used, toggleFavorite } = useInsertMemory();
   const fav = (key: string) => memory.favorites.includes(key);
@@ -86,6 +88,23 @@ export const InsertPanel = memo(function InsertPanel({ doc, selected, disabled, 
     return [];
   });
 
+  const templatesSection = (
+        <Section title="Templates">
+          {TEMPLATES.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              disabled={disabled}
+              onClick={() => onInsert(cloneWithNewIds(t.elements, doc.elements), null)}
+              className="rounded border border-white/10 bg-white/[0.03] px-2 py-1.5 text-left hover:border-amber-400/50 hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <div className="text-[11px] font-medium text-slate-200">{t.name}</div>
+              <div className="text-[10px] text-slate-500">{t.description}</div>
+            </button>
+          ))}
+        </Section>
+  );
+
   return (
     <div className="flex flex-col">
       {targetName && (
@@ -101,6 +120,7 @@ export const InsertPanel = memo(function InsertPanel({ doc, selected, disabled, 
           className="w-full rounded border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-amber-400/60"
         />
       </div>
+      {templatesFirst && templatesSection}
       {quick.length > 0 && !q && (
         <Section title="Favourites and recent">
           <div className="flex flex-wrap gap-1" data-testid="insert-quick">
@@ -194,20 +214,7 @@ export const InsertPanel = memo(function InsertPanel({ doc, selected, disabled, 
           )}
         </Section>
       )}
-      <Section title="Templates">
-        {TEMPLATES.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            disabled={disabled}
-            onClick={() => onInsert(cloneWithNewIds(t.elements, doc.elements), null)}
-            className="rounded border border-white/10 bg-white/[0.03] px-2 py-1.5 text-left hover:border-amber-400/50 hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <div className="text-[11px] font-medium text-slate-200">{t.name}</div>
-            <div className="text-[10px] text-slate-500">{t.description}</div>
-          </button>
-        ))}
-      </Section>
+      {!templatesFirst && templatesSection}
     </div>
   );
 });

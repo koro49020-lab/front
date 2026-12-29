@@ -326,7 +326,7 @@ const FirstRunnerUp: React.FC<secondPlacesProps> = ({ tournament, round, matchDa
   
             {/* Player Image */}
             <img
-              src={playerPhoto(playerPhotos[player.uId] || player.picUrl) || '/def_char.avif'}
+              src={playerPhoto(playerPhotos[player.uId] || player.picUrl, 'photoLarge') || '/def_char.avif'}
               className="w-[840px] h-[500px] scale-150 absolute object-contain top-[280px] ml-[40px]"
             />
   

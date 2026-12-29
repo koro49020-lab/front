@@ -33,6 +33,68 @@ function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: n
   });
 }
 
+/**
+ * Chromium encodes canvas WebP LOSSLESSLY only at quality exactly 1.0
+ * (blink/renderer/platform/image-encoders/image_encoder.cc,
+ * ImageEncoder::ComputeWebpOptions: `if (quality == 1.0) fCompression =
+ * kLossless`). Other engines are not known to (Safari can't encode WebP at all
+ * and returns PNG), so lossless WebP is only trusted on Chromium.
+ */
+function chromiumLosslessWebp(): boolean {
+  try {
+    return typeof navigator !== 'undefined' && /\bChrom(?:e|ium)\//.test(navigator.userAgent);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lossless export, smallest of PNG and (Chromium) lossless WebP. Both are
+ * pixel-exact, so the smaller one is simply the better upload.
+ */
+export async function encodeLossless(canvas: HTMLCanvasElement): Promise<Blob> {
+  const png = await canvasToBlob(canvas, 'image/png');
+  if (!chromiumLosslessWebp()) return png;
+  try {
+    const webp = await canvasToBlob(canvas, 'image/webp', 1);
+    return webp.type === 'image/webp' && webp.size < png.size ? webp : png;
+  } catch {
+    return png;
+  }
+}
+
+/** File extension for an exported blob ('png' / 'webp' / …). */
+export function blobExtension(blob: Blob, fallback = 'png'): string {
+  const m = /^image\/([a-z0-9.+-]+)/i.exec(blob.type || '');
+  if (!m) return fallback;
+  const t = m[1].toLowerCase();
+  return t === 'jpeg' ? 'jpg' : t === 'svg+xml' ? 'svg' : t;
+}
+
+/** Longest side an upload ever has — overlays never draw a logo/photo bigger. */
+export const MAX_UPLOAD_SIDE = 768;
+
+/**
+ * "Use original": the file as picked, unless it is larger than
+ * MAX_UPLOAD_SIDE — then scaled down (EXIF orientation baked in) and exported
+ * lossless (smallest of PNG / WebP). GIFs (animated) and SVGs pass through.
+ */
+export async function capOriginal(file: Blob, max = MAX_UPLOAD_SIDE): Promise<Blob> {
+  if (/^image\/(gif|svg)/i.test(file.type || '')) return file;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return file;
+  }
+  const longest = Math.max(bitmap.width, bitmap.height);
+  if (longest <= max) { bitmap.close(); return file; }
+  const scale = max / longest;
+  const { canvas } = drawToCanvas(bitmap, Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)));
+  bitmap.close();
+  return encodeLossless(canvas);
+}
+
 function drawToCanvas(bitmap: ImageBitmap, width = bitmap.width, height = bitmap.height) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -126,7 +188,7 @@ export async function composeOnCanvas(source: Blob | ImageData, settings: Compos
   outCanvas.height = settings.height;
   const outCtx = outCanvas.getContext('2d')!;
   outCtx.imageSmoothingQuality = 'high';
-  // Leave the canvas unfilled so the export stays a transparent PNG.
+  // Leave the canvas unfilled so the export stays transparent (PNG / lossless WebP).
 
   let drawWidth: number;
   let drawHeight: number;
@@ -158,5 +220,5 @@ export async function composeOnCanvas(source: Blob | ImageData, settings: Compos
   }
 
   outCtx.drawImage(srcCanvas, bbox.x, bbox.y, bbox.width, bbox.height, dx, dy, drawWidth, drawHeight);
-  return canvasToBlob(outCanvas);
+  return encodeLossless(outCanvas);
 }

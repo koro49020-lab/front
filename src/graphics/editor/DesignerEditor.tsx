@@ -1,24 +1,31 @@
-// /designer/:id — the Designer editor shell.
+// /designer/:id — the Designer editor: the orchestrator.
 //
-//   toolbar:  back · name · save status · undo/redo · LIVE|SIMULATION · zoom · preview · history · lock · publish
+// This file keeps the editor's STATE (document reducer, preview engines, zoom, dialogs,
+// every handler) and composes the shell pieces in ./shell/:
+//
+//   TopBar      back · name · save status · undo/redo · LIVE|SIMULATION · zoom · preview · history · lock · publish
+//   StepsBar    the guided steps (progress.ts)
+//   LeftDock    Layers / Insert / Assets / Data / Graphics       CanvasArea: tool palette + canvas
+//   RightDock   Inspector (or History)
+//   BottomDock  Animate dock (rules | keyframes) + status bar (TestDock's sim controls)
+//
 //   Saving is manual: nothing is written until Save / Ctrl+S (or Publish / Lock, which save first).
-//   left:     Insert / Layers        centre: Canvas        right: Inspector (or History)
-//   status:   mode + engine phase · simulation controls · zoom · selection · element count
 //
 // State: the document, selection and history live in ONE reducer
 // (store.ts). The preview engines are separate: switching LIVE <-> SIMULATION
 // only swaps which engine feeds the canvas; it never touches the document.
 // LIVE uses the app's shared SocketManager socket (createAppTransport) — no
 // extra realtime connection; SIMULATION is the real engine on scripted frames.
+//
+// Panels can read the editor through shell/DesignerContext.tsx (selector hooks) instead
+// of props; the snapshot is published once per render, after it commits.
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import type { LayoutDocument, LayoutElement, TimelineProp } from '../schema/layoutTypes.ts';
 import { countElements, createEmptyLayout } from '../schema/layoutSchema.js';
-import { layoutsApi, overlayUrl, apiErrorMessage, findThemeSlot, ConflictError, LockedError, type CustomTheme, type LayoutDefaults, type LayoutFull, type LayoutSummary } from '../api.ts';
-import { ThemeAssign, applyThemeChoice, defaultThemeChoice, useCustomThemes, type ThemeChoice } from './ThemeAssign.tsx';
-import { viewLabel } from '../../dashboard/overlayViews.ts';
-import { LayoutRenderer } from '../renderer/LayoutRenderer.tsx';
+import { layoutsApi, overlayUrl, apiErrorMessage, findThemeSlot, ConflictError, LockedError, type LayoutDefaults, type LayoutFull, type LayoutSummary } from '../api.ts';
+import { useCustomThemes } from './ThemeAssign.tsx';
 import { useOverlayEngine, useEngineEvent } from '../../overlayClient/react.ts';
 import { createAppTransport } from '../../overlayClient/appTransport.ts';
 import { createDirectTransport } from '../../overlayClient/transport.ts';
@@ -28,13 +35,12 @@ import type { EngineEvent, EngineOptions } from '../../overlayClient/engineTypes
 import { type Command, addElementsCmd, editElements, editorReducer, initEditor, removeElementsCmd, setDocFieldCmd } from './store.ts';
 import { newId } from './ids.ts';
 import { isTypingTarget } from './useEditorHotkeys.ts';
-import { addAtCanvasCmd, duplicateCmd, groupCmd, insertionTarget, moveToParentCmd, nudgeCmd, patchCmd, regroupTargets, reorderCmd, ungroupCmd } from './ops.ts';
+import { addAtCanvasCmd, duplicateCmd, groupCmd, insertionTarget, moveToParentCmd, nudgeCmd, patchCmd, reorderCmd, ungroupCmd } from './ops.ts';
 import { absoluteOrigin, allIds, childrenOf, locate } from './tree.ts';
-import { createSimulation, SIM_DEFAULT_TEAMS, SIM_ROUND_ID, SIM_TEAM_COUNTS, SIM_TOURNAMENT_ID, type Simulation } from './simulation.ts';
+import { createSimulation, SIM_DEFAULT_TEAMS, SIM_ROUND_ID, SIM_TOURNAMENT_ID, type Simulation } from './simulation.ts';
 import type { ClipPlayInfo } from '../renderer/LayoutRenderer.tsx';
 import { canvasSampleEvent } from './scope.ts';
 import { EMPTY_FEED, feedReducer, type FeedState } from '../bindings/index.ts';
-import { Canvas } from './Canvas.tsx';
 import { checkPublish } from './publishChecks.ts';
 import { designProgress, type StepId } from './progress.ts';
 import { StepsBar } from './StepsBar.tsx';
@@ -48,65 +54,68 @@ import { createPreviewStore } from '../renderer/useTimeline.ts';
 import { toElementPath, type Anchor } from './pathTools.ts';
 import { copyStyle, pasteStyle, hasCopiedStyle } from './StylePanels.tsx';
 import { buildScope, resolveStyleValue } from '../bindings/index.ts';
-import { TimelinePanel, type TimelineUiState } from './TimelinePanel.tsx';
-import { AnimatePanel } from './AnimatePanel.tsx';
-import { InfoButton, QuickStart, guideSeen, markGuideSeen } from './Help.tsx';
+import type { TimelineUiState } from './TimelinePanel.tsx';
+import { QuickStart, guideSeen, markGuideSeen } from './Help.tsx';
 import { anchorScrollDelta, clampZoom, wheelZoom } from './zoom.ts';
 import { CACHE_KEYS, cached, invalidate } from '../requestCache.ts';
 import { clipsOf, upsertKeyframe } from './timelineOps.ts';
 import { scopeForElement } from './scope.ts';
-import { InsertPanel } from './InsertPanel.tsx';
-import { BuiltinBrowser } from './BuiltinBrowser.tsx';
 import { useAccountLock } from './useAccountLock.ts';
 import { AccountLockBar } from './AccountLockBar.tsx';
-import { LayersPanel } from './LayersPanel.tsx';
-import { Inspector } from './Inspector.tsx';
 import { useFontLibrary } from './FontPicker.tsx';
-import { HistoryPanel } from './HistoryPanel.tsx';
 import { ConflictDialog, PublishDialog, elementIdAtPath } from './dialogs.tsx';
 import { exportLayoutFile } from './ImportThemeDialog.tsx';
-import { SAVE_LABEL, saveStatusColor, useAutosave, type SavePatch } from './autosave.ts';
+import { useAutosave, type SavePatch } from './autosave.ts';
 import { useEditorHotkeys } from './useEditorHotkeys.ts';
-import { Btn, Tabs, cx } from './ui.tsx';
+import { Btn } from './ui.tsx';
 import { useAssetLibrary } from './useAssets.ts';
-import { AssetGrid, AssetPickerDialog } from './AssetLibrary.tsx';
+import { AssetPickerDialog } from './AssetLibrary.tsx';
 import { SwatchContext } from './ColorPicker.tsx';
-import { CanvasMenu, type MenuEntry, ToolbarMenu } from './CanvasMenu.tsx';
+import { CanvasMenu } from './CanvasMenu.tsx';
 import { LiveSourceBar } from './LiveSourceBar.tsx';
-import { acceptsImage, createImageElement, isFrame, removeFrameImageCmd, setLayerImageCmd, type AssetLike } from './imageOps.ts';
+import { acceptsImage, createImageElement, isFrame, setLayerImageCmd, type AssetLike } from './imageOps.ts';
 import { SHAPE_PRESETS, polygonFields, shapePreset } from './shapes.ts';
 import { assetIdOf, assetRef } from '../renderer/assets.ts';
 import type { CanvasDropTarget } from './Canvas.tsx';
 import type { BindableProp, ImageFill } from '../schema/layoutTypes.ts';
-import { DataPanel } from './DataPanel.tsx';
 import { CssImportDialog, type CssImportTab } from './CssImportDialog.tsx';
 import { bindablePropsFor } from './Inspector.tsx';
 import { InlineTextEditor } from './InlineTextEditor.tsx';
 import { attachTextCmd, presetMenu, presetsFor } from './textPresets.ts';
-import { addShapeText, canHoldText, disconnectText, hasShapeText, isTextEditable, removeShapeText, setTypedText } from './shapeText.ts';
+import { disconnectText, hasShapeText, isTextEditable, setTypedText } from './shapeText.ts';
 import { defaultPropFor, propLabel, valueKind } from '../bindings/compat.ts';
 import { resolvePathDetailed } from '../bindings/index.ts';
-import { SIM_MILESTONES, SIM_SCENARIOS, type SimMilestone } from './simulation.ts';
+// shell pieces (W0 split) and the shared contracts
+import { TopBar } from './shell/TopBar.tsx';
+import { LeftDock, type LeftTab } from './shell/LeftDock.tsx';
+import { CanvasArea } from './shell/CanvasArea.tsx';
+import { RightDock } from './shell/RightDock.tsx';
+import { AnimateDock, StatusBar, type DockView } from './shell/BottomDock.tsx';
+import { readSimPref, writeSimPref, SIM_LOG_MAX, type SimLogEntry } from './shell/TestDock.tsx';
+import { PreviewOverlay, type PreviewMode } from './shell/PreviewOverlay.tsx';
+import { ThemeSection } from './shell/ThemeSection.tsx';
+import { FullMessage } from './shell/PanelBoundary.tsx';
+import { LeaveDialog } from './shell/LeaveDialog.tsx';
+import { canvasMenuItems } from './shell/canvasMenuItems.ts';
+import { DesignerProvider, createDesignerStore, type DesignerActions, type DesignerSnapshot, type DesignerTab } from './shell/DesignerContext.tsx';
+import { setNewShellFlag, useNewShell, useUiMode } from './shell/uiMode.ts';
+// W1 new shell (only rendered when ss.designer.newShell is on)
+import { NewTopBar } from './shell/NewTopBar.tsx';
+import { StepRail } from './shell/StepRail.tsx';
+import { AddDock } from './shell/AddDock.tsx';
+import { ContextDock } from './shell/ContextDock.tsx';
+import { NewBottomDock, ShellTestBar } from './shell/NewBottomDock.tsx';
+import { MotionProvider, createMotionStore, useMotionValue, type MotionStore } from './motion/motionStore.ts';
+import type { DesignerStep, SelectionInfo } from './shell/slots.ts';
+import { createProvidedMotionStore, getFieldDropHandler } from './shell/hooks.ts';
+import './shell/registerPanels.ts';
+import { HistoryPanel } from './HistoryPanel.tsx';
+import { Inspector } from './Inspector.tsx';
+import { DataPanel } from './DataPanel.tsx';
+import { AnimatePanel } from './AnimatePanel.tsx';
 
-type PreviewMode = 'live' | 'sim';
 const EVENT_TYPES = new Set(['kill', 'elimination', 'milestone', 'recall', 'matchStart', 'matchEnd', 'rankChange', 'killsChange', 'knock', 'revive', 'playerDeath']);
 const ZOOM_STEPS = [0.1, 0.15, 0.2, 0.25, 0.33, 0.4, 0.5, 0.6, 0.75, 1, 1.25, 1.5, 2, 3, 4];
-
-/** A failing panel shows a retry card instead of taking the editor down. */
-class PanelBoundary extends React.Component<{ name: string; children: React.ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null };
-  static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch(error: Error) { console.error(`[designer] ${this.props.name} crashed:`, error); }
-  render() {
-    if (!this.state.error) return this.props.children;
-    return (
-      <div className="m-3 rounded border border-red-500/30 bg-red-500/10 p-3 text-[11px] text-red-200">
-        <div className="mb-2">{this.props.name} hit an error: {this.state.error.message}</div>
-        <Btn small onClick={() => this.setState({ error: null })}>Retry</Btn>
-      </div>
-    );
-  }
-}
 
 /** Route entry: re-mount per layout id so /designer/a -> /designer/b starts clean. */
 /** How long the document must stay still before the publish checks re-run. */
@@ -142,7 +151,23 @@ function DesignerEditor({ id }: { id: string }) {
   const [publishOpen, setPublishOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [rightTab, setRightTab] = useState<'inspect' | 'history'>('inspect');
-  const [leftTab, setLeftTab] = useState<'insert' | 'layers' | 'graphics' | 'assets' | 'dataPanel'>('layers');
+  const [leftTab, setLeftTab] = useState<LeftTab>('layers');
+  // W1: the new shell (ss.designer.newShell). Off = the classic layout, exactly as before.
+  const newShell = useNewShell();
+  const newShellRef = useRef(newShell);
+  newShellRef.current = newShell;
+  const [ctxTab, setCtxTab] = useState<DesignerTab>('style');
+  const [activeStep, setActiveStep] = useState<DesignerStep>('design');
+  // MARK's MotionStore (shell/hooks.ts), created once per editor; null until provided.
+  // MARK's MotionStore (C2): one per editor, from his factory (shell/hooks.ts), else his createMotionStore.
+  // The new shell's canvas, TestDock, Motion tab and timeline all read it; the classic shell keeps its own state.
+  const [motion] = useState<MotionStore>(() => (createProvidedMotionStore() as MotionStore | null) ?? createMotionStore());
+  const mOnAir = useMotionValue(motion.onAir);
+  const mPlayTimelines = useMotionValue(motion.playTimelines);
+  const mPreviewEvents = useMotionValue(motion.previewEvents);
+  const mTlPreviewing = useMotionValue(motion.tlPreviewing);
+  /** New shell: the keyframe timeline (Pro) is open, so record mode applies to canvas drags. */
+  const newKeyframesOpenRef = useRef(false);
   const [cssOpen, setCssOpen] = useState(false);
   const [cssTab, setCssTab] = useState<CssImportTab | undefined>(undefined);
   const openCssImport = useCallback((tab?: CssImportTab) => { setCssTab(tab); setCssOpen(true); }, []);
@@ -317,7 +342,7 @@ function DesignerEditor({ id }: { id: string }) {
   const setTlUi = useCallback((patch: Partial<TimelineUiState>) => setTlUiState((s) => ({ ...s, ...patch })), []);
   const [tlPreviewing, setTlPreviewing] = useState(false);
   // The dock shows the same clips two ways: plain rules (Animate) or keyframes.
-  const [dockView, setDockView] = useState<'animate' | 'keyframes'>('animate');
+  const [dockView, setDockView] = useState<DockView>('animate');
   // Scrub / preview frames go straight to the previewed layer's DOM node: no React render per frame.
   const previewStore = useMemo(() => createPreviewStore(), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -353,7 +378,9 @@ function DesignerEditor({ id }: { id: string }) {
     if (readOnlyRef.current) return;
     ctl?.hold(true);
     const byId = new Map(changes.map((c) => [c.id, c.patch]));
-    const { tlUi: t, timelineOpen: open } = tlRef.current;
+    const { tlUi: t, timelineOpen: open } = newShellRef.current
+      ? { tlUi: motion.tlUi.get(), timelineOpen: newKeyframesOpenRef.current }
+      : tlRef.current;
     const one = changes.length === 1 ? locate(stRef.current.doc.elements, changes[0].id)?.el : null;
     if (open && t.recording && t.clipId && one && clipsOf(one).some((c) => c.id === t.clipId)) {
       // Record mode: the gesture writes keyframes at the playhead instead of moving the base.
@@ -416,6 +443,12 @@ function DesignerEditor({ id }: { id: string }) {
   const onDropField = useCallback((path: string, target: CanvasDropTarget) => {
     if (readOnlyRef.current) return;
     const d = stRef.current.doc;
+    // New shell: ULTRON's drop handler goes first (shell/hooks.ts); the classic shell never calls it.
+    const hook = newShellRef.current ? getFieldDropHandler() : null;
+    if (hook && hook({
+      path, target, doc: d, exec, select, setBanner,
+      scopeFor: (sid) => scopeForElement(stRef.current.doc, sid, dataRef.current.state, dataRef.current.lastEvents, dataRef.current.feed),
+    })) return;
     const el = target.id ? locate(d.elements, target.id)?.el : null;
     if (!el) { setBanner('Drop the field on a layer to connect that layer to it.'); return; }
     const found = resolvePathDetailed(scopeForElement(d, el.id, dataRef.current.state, dataRef.current.lastEvents, dataRef.current.feed), path);
@@ -910,8 +943,10 @@ function DesignerEditor({ id }: { id: string }) {
     const out = Object.entries((themeColors || {}) as Record<string, unknown>).filter(([, c]) => typeof c === 'string').map(([label, color]) => ({ label, color: color as string }));
     if (typeof tournamentPrimary === 'string' && tournamentPrimary) out.push({ label: 'Tournament primary', color: tournamentPrimary });
     if (typeof tournamentSecondary === 'string' && tournamentSecondary) out.push({ label: 'Tournament secondary', color: tournamentSecondary });
+    // F1, new shell only: theme swatches carry their ref so a pick can write { ref } instead of the hex.
+    if (newShell) return out.map((sw) => (themeColors && sw.label in (themeColors as object) ? { ...sw, ref: `theme.colors.${sw.label}` } : sw));
     return out;
-  }, [themeColors, tournamentPrimary, tournamentSecondary]);
+  }, [themeColors, tournamentPrimary, tournamentSecondary, newShell]);
   // Browser Back with unsaved changes: one extra history entry absorbs it and the "unsaved changes" dialog opens instead.
   const guardDirty = (autosave.status === 'dirty' || autosave.status === 'error' || autosave.status === 'saving') && !locked;
   useEffect(() => {
@@ -976,6 +1011,82 @@ function DesignerEditor({ id }: { id: string }) {
       boundCount: all.filter((e) => e.bind && Object.keys(e.bind).length > 0).length,
     };
   }, [st.doc.elements]);
+  // ── shared context (shell/DesignerContext.tsx) ───────────────────────────
+  // One snapshot per render; published after commit, so a panel reading it with a
+  // selector re-renders only when its own slice changed (not on every engine tick).
+  const ui = useUiMode();
+  const newKeyframesOpen = ui.mode === 'pro' && timelineOpen && !panelsHidden;
+  newKeyframesOpenRef.current = newKeyframesOpen;
+  // New shell: nothing is being scrubbed once the timeline is closed (classic: the effect on timelineOpen above).
+  useEffect(() => { if (!newKeyframesOpen) motion.previewStore.set(null); }, [newKeyframesOpen, motion]);
+  const simControls = mode === 'sim' ? simRef.current?.controls ?? null : null;
+  const ctxConnected = !!engineState?.status && engineState.status.socketConnected !== false && !engineState.status.error;
+  const ctxPhase = engineState?.status?.phase || undefined;
+  const ctxStale = engineState?.status?.staleForMs;
+  const assetBase = meta?.assetBase || undefined;
+  const snapshot = useMemo<DesignerSnapshot>(() => ({
+    doc: st.doc, selection: st.selected, scope: timelineScope, engine, engineState, lastEvents, feed,
+    sim: simControls, mode, readOnly, assets, assetBase, fontLibrary, uiMode: ui.mode,
+    defaults: defaults ?? null, liveReady, connected: ctxConnected, phase: ctxPhase, staleForMs: ctxStale, previewMatchId,
+    distort, documentExtra, newShell, activeStep, contextTab: ctxTab,
+  }), [st.doc, st.selected, timelineScope, engine, engineState, lastEvents, feed, simControls, mode, readOnly, assets, assetBase, fontLibrary, ui.mode,
+    defaults, liveReady, ctxConnected, ctxPhase, ctxStale, previewMatchId, distort, documentExtra, newShell, activeStep, ctxTab]);
+  const [designerStore] = useState(() => createDesignerStore(snapshot));
+  useLayoutEffect(() => { designerStore.set(snapshot); }, [designerStore, snapshot]);
+  // Stable callbacks for the Inspector (request F2: inline arrows broke its memo every render).
+  const editCssLayer = useCallback(() => openCssImport('layer'), [openCssImport]);
+  const editCodeLayer = useCallback(() => openCssImport('code'), [openCssImport]);
+  // Stable actions: one object for the editor's lifetime, calling the latest handlers.
+  const actionImpl = {
+    setMode, setDefaults, setPreviewMatchId, openCssImport, setDistort, setBanner,
+    // New shell: Motion = the right dock's Motion tab; keyframes = the Pro timeline (switches to Pro).
+    openMotion: () => { if (newShell) actionRef.current.openTab('motion'); else openAnimate(); },
+    openKeyframes: (clipId: string) => {
+      if (newShell) {
+        // K6(c): the new shell's timeline (MARK's motion.timeline) runs on the MotionStore's tlUi.
+        ui.setMode('pro'); setTimelineOpen(true); setPanelsHidden(false);
+        motion.tlUi.set((t) => ({ ...t, clipId, playhead: 0 }));
+        motion.dockView.set('keyframes');
+        return;
+      }
+      setTimelineOpen(true); editKeyframes(clipId);
+    },
+    adjustImage: startAdjust, renameLayout: rename,
+    openTab: (tab: DesignerTab) => {
+      if (newShell) {
+        setCtxTab(tab); setRightTab('inspect'); setPanelsHidden(false);
+        setActiveStep(tab === 'style' ? 'design' : tab);
+        return;
+      }
+      if (tab === 'style') setRightTab('inspect');
+      else if (tab === 'data') { setLeftTab('dataPanel'); setPanelsHidden(false); }
+      else openAnimate();
+    },
+  };
+  const actionRef = useRef(actionImpl);
+  actionRef.current = actionImpl;
+  const [designerActions] = useState<DesignerActions>(() => ({
+    dispatch,
+    exec,
+    select,
+    getSnapshot: () => designerStore.get(),
+    getDoc: () => stRef.current.doc,
+    getScope: (eid) => { const d = dataRef.current; return scopeForElement(stRef.current.doc, eid, d.state, d.lastEvents, d.feed); },
+    setMode: (m) => actionRef.current.setMode(m),
+    setDefaults: (p) => actionRef.current.setDefaults(p),
+    setPreviewMatchId: (m) => actionRef.current.setPreviewMatchId(m),
+    openTab: (t) => actionRef.current.openTab(t),
+    openMotion: () => actionRef.current.openMotion(),
+    openKeyframes: (c) => actionRef.current.openKeyframes(c),
+    openCssImport: (t) => actionRef.current.openCssImport(t),
+    adjustImage: (eid) => actionRef.current.adjustImage(eid),
+    setDistort: (v) => actionRef.current.setDistort(v),
+    renameLayout: (n) => actionRef.current.renameLayout(n),
+    setBanner: (t) => actionRef.current.setBanner(t),
+    getMotionStore: <T,>() => motion as unknown as T,
+    isNewShell: () => newShellRef.current,
+  }));
+
   if (load.kind === 'notFound') {
     return <FullMessage title="Layout not found" body="It may have been deleted, or it belongs to another account." />;
   }
@@ -985,53 +1096,14 @@ function DesignerEditor({ id }: { id: string }) {
 
   const phase = engineState?.status?.phase;
   const selEl = selected.length === 1 ? locate(st.doc.elements, selected[0])?.el : null;
-  const ctxEl = ctxMenu?.id ? locate(st.doc.elements, ctxMenu.id)?.el ?? null : null;
-  const ctxRegroup = ctxEl ? regroupTargets(st.doc, ctxEl.id) : null;
-  const menuItems: MenuEntry[] = ctxMenu ? (ctxEl ? [
-    { label: 'Copy', keys: 'Ctrl+C', onClick: () => { copyLayers(st.doc, stRef.current.selected); } },
-    { label: 'Cut', keys: 'Ctrl+X', disabled: readOnly, onClick: () => { if (copyLayers(st.doc, stRef.current.selected)) deleteSel(); } },
-    { label: 'Paste', keys: 'Ctrl+V', disabled: readOnly, onClick: () => { const r = pasteLayersCmd(stRef.current.doc, stRef.current.selected); if (r) { exec(r.cmd); select(r.newIds); } } },
-    { label: 'Duplicate', keys: 'Ctrl+D / Ctrl+Alt+D', disabled: readOnly, onClick: duplicate },
-    null,
-    ...(acceptsImage(ctxEl) ? [
-      { label: (ctxEl.imageFill?.src || ctxEl.src) ? 'Replace image…' : 'Put an image in this shape…', disabled: readOnly, onClick: () => setReplaceFor(ctxEl.id) },
-      ...(isFrame(ctxEl) && ctxEl.imageFill?.src ? [
-        { label: 'Reposition image', keys: 'C', disabled: readOnly, onClick: () => { startAdjust(ctxEl.id); } },
-        { label: 'Remove image from frame', disabled: readOnly, onClick: () => exec(removeFrameImageCmd(stRef.current.doc, ctxEl.id)) },
-      ] : []),
-      null,
-    ] as MenuEntry[] : []),
-    ...(isTextEditable(ctxEl) ? [
-      { label: ctxEl.type === 'text' || hasShapeText(ctxEl) ? 'Edit text' : 'Add text inside', keys: 'Double-click', disabled: readOnly || !!ctxEl.locked, onClick: () => { startTextEdit(ctxEl.id); } },
-      ...(canHoldText(ctxEl) && !hasShapeText(ctxEl) ? [{ label: 'Add text connected to data…', disabled: readOnly, onClick: () => { exec(editElements(stRef.current.doc, [ctxEl.id], (el) => addShapeText(el), 'Add text')); select([ctxEl.id]); setRightTab('inspect'); setBanner('Text added. Under “Text inside” on the right, press “Connect to live data” to connect it, or drag a field from the Data tab onto the shape.'); } }] : []),
-      ...(hasShapeText(ctxEl) ? [{ label: 'Remove text', disabled: readOnly, onClick: () => exec(editElements(stRef.current.doc, [ctxEl.id], removeShapeText, 'Remove text')) }] : []),
-      null,
-    ] as MenuEntry[] : []),
-    { label: 'Attach text…', title: 'Put ready-made text on this layer: its player or team, the event’s player, “DEAD”, “RECALLED”…', disabled: readOnly || !!ctxEl.locked, testId: 'ctx-attach-text', onClick: () => setAttachMenu({ id: ctxEl.id, clientX: ctxMenu.clientX, clientY: ctxMenu.clientY }) },
-    null,
-    { label: 'Bring to front', keys: ']', disabled: readOnly, onClick: () => exec(reorderCmd(stRef.current.doc, ctxEl.id, 'front')) },
-    { label: 'Bring forward', keys: 'Ctrl+]', disabled: readOnly, onClick: () => exec(reorderCmd(stRef.current.doc, ctxEl.id, 1)) },
-    { label: 'Send backward', keys: 'Ctrl+[', disabled: readOnly, onClick: () => exec(reorderCmd(stRef.current.doc, ctxEl.id, -1)) },
-    { label: 'Send to back', keys: '[', disabled: readOnly, onClick: () => exec(reorderCmd(stRef.current.doc, ctxEl.id, 'back')) },
-    null,
-    { label: 'Group', keys: 'Ctrl+G', disabled: readOnly || !canGroup, onClick: group },
-    { label: 'Ungroup', keys: 'Ctrl+Shift+G', disabled: readOnly || !canUngroup, onClick: ungroup },
-    ...(ctxRegroup?.into ? [{ label: `Move into “${ctxRegroup.into.name}”`, disabled: readOnly, onClick: () => moveLayers(stRef.current.selected.includes(ctxEl.id) ? stRef.current.selected : [ctxEl.id], ctxRegroup.into!.id, null) }] : []),
-    ...(ctxRegroup?.out ? [{ label: 'Move out of group', disabled: readOnly, onClick: () => moveLayers([ctxEl.id], ctxRegroup.out!.parentId, ctxRegroup.out!.index) }] : []),
-    null,
-    { label: ctxEl.locked ? 'Unlock' : 'Lock', keys: 'Ctrl+Shift+L', disabled: readOnly, onClick: () => onLayerToggle(ctxEl.id, 'locked') },
-    { label: ctxEl.hidden ? 'Show' : 'Hide', keys: 'Ctrl+Shift+H', disabled: readOnly, onClick: () => onLayerToggle(ctxEl.id, 'hidden') },
-    { label: 'Rename', keys: 'Ctrl+R', disabled: readOnly, onClick: () => { setLeftTab('layers'); setPanelsHidden(false); setRenameRequest((r) => ({ id: ctxEl.id, n: (r?.n ?? 0) + 1 })); } },
-    null,
-    { label: 'Delete', keys: 'Del', danger: true, disabled: readOnly, onClick: deleteSel },
-  ] : [
-    { label: 'Paste', keys: 'Ctrl+V', disabled: readOnly, onClick: () => { const r = pasteLayersCmd(stRef.current.doc, stRef.current.selected); if (r) { exec(r.cmd); select(r.newIds); } } },
-    { label: 'Add an image here…', disabled: readOnly, onClick: () => setImageBox({ tool: 'image', x: ctxMenu.point.x, y: ctxMenu.point.y, w: 0, h: 0, clicked: true }) },
-    null,
-    { label: 'Select all', keys: 'Ctrl+A', onClick: () => select(stRef.current.doc.elements.filter((e) => !e.locked && !e.hidden).map((e) => e.id)) },
-    { label: 'Zoom to fit', keys: 'Shift+1', onClick: () => setFitMode(true) },
-    { label: 'Zoom to 100 %', keys: 'Ctrl+0', onClick: () => { setFitMode(false); setZoom(1); } },
-  ]) : [];
+  // Rename from a menu / Ctrl+R: the Layers tab opens and that row goes into rename.
+  const requestRename = (rid: string) => { setLeftTab('layers'); setPanelsHidden(false); setRenameRequest((r) => ({ id: rid, n: (r?.n ?? 0) + 1 })); };
+  const menuItems = canvasMenuItems(ctxMenu, {
+    doc: st.doc, current: () => stRef.current, readOnly, canGroup, canUngroup,
+    exec, select, deleteSel, duplicate, group, ungroup, moveLayers, onLayerToggle,
+    startAdjust: (eid) => { startAdjust(eid); }, startTextEdit: (eid) => { startTextEdit(eid); },
+    setReplaceFor, setRightTab, setBanner, setAttachMenu, requestRename, setImageBox, setFitMode, setZoom,
+  });
   const { animatedCount, boundCount } = layerCounts;
   // Live = the socket is up and no error is being reported; anything else may be showing old values.
   const connected = !!engineState?.status && engineState.status.socketConnected !== false && !engineState.status.error;
@@ -1056,6 +1128,137 @@ function DesignerEditor({ id }: { id: string }) {
   const elementCount = countElements(st.doc) as number;
   const status = autosave.status;
   const unsaved = status === 'dirty' || status === 'error';
+  // Left dock props: the classic 5-tab dock and the new Add | Layers dock take the same ones.
+  const leftDockProps: React.ComponentProps<typeof LeftDock> = {
+    hidden: panelsHidden,
+    leftTab: leftTab,
+    setLeftTab: setLeftTab,
+    doc: st.doc,
+    selected: selected,
+    selEl: selEl,
+    readOnly: readOnly,
+    engineState: engineState,
+    scope: timelineScope,
+    lastEvents: lastEvents,
+    feed: feed,
+    dataStatus: { mode, ready: liveReady, connected, phase: phase || undefined, staleForMs: engineState?.status?.staleForMs },
+    onBind: bindField,
+    setMode: setMode,
+    assets: assets,
+    applyAsset: applyAsset,
+    insert: insert,
+    insertBuiltin: insertBuiltin,
+    openCssImport: openCssImport,
+    onNote: setBanner,
+    select: select,
+    onLayerToggle: onLayerToggle,
+    onLayerRename: onLayerRename,
+    onLayerDelete: onLayerDelete,
+    onLayerReorder: onLayerReorder,
+    onLayerMoveToParent: onLayerMoveToParent,
+    group: group,
+    ungroup: ungroup,
+    canGroup: canGroup,
+    canUngroup: canUngroup,
+    renameRequest: renameRequest,
+  };
+  // Right dock props: the classic Inspector / History, and the new context dock's fallbacks.
+  const historyProps: React.ComponentProps<typeof RightDock>['history'] = {
+    layoutId: id,
+    draftRev: (ctl?.rev ?? meta?.draftRev) as number,
+    disabled: readOnly,
+    refreshKey: historyKey,
+    onRestore: restore,
+  };
+  const inspectorProps: React.ComponentProps<typeof RightDock>['inspector'] = {
+    doc: st.doc,
+    selected,
+    distort,
+    onDistort: setDistort,
+    state: engineState,
+    lastEvents,
+    feed,
+    disabled: readOnly,
+    exec,
+    onSelect: select,
+    onRename: rename,
+    onDefaults: setDefaults,
+    fontLibrary,
+    onOpenAnimate: openAnimate,
+    documentExtra,
+    assets,
+    onAdjustImage: startAdjust,
+    onEditCssLayer: editCssLayer,
+    onEditCodeLayer: editCodeLayer,
+  };
+  const animateProps: React.ComponentProps<typeof AnimatePanel> = {
+    doc: st.doc,
+    selectedId: selected.length === 1 ? selected[0] : null,
+    disabled: readOnly,
+    exec,
+    scope: timelineScope,
+    sim: mode === 'sim' ? simRef.current?.controls ?? null : null,
+    onPreview: previewStore.set,
+    onEditKeyframes: newShell ? designerActions.openKeyframes : editKeyframes,
+  };
+  // The classic Animate dock (rules | keyframes): the classic shell's bottom dock, and the new shell's Pro timeline until MARK registers one.
+  const classicAnimateDock = (
+  <AnimateDock
+    dockView={dockView}
+    setDockView={setDockView}
+    clearPreview={() => previewStore.set(null)}
+    readOnly={readOnly}
+    openCssImport={openCssImport}
+    onClose={() => setTimelineOpen(false)}
+    animate={animateProps}
+    timeline={{
+      doc: st.doc,
+      selectedId: selected.length === 1 ? selected[0] : null,
+      disabled: readOnly,
+      exec,
+      scope: timelineScope,
+      sim: mode === 'sim' ? simRef.current?.controls ?? null : null,
+      ui: tlUi,
+      setUi: setTlUi,
+      onPreviewChange: setTlPreviewing,
+      previewStore,
+      onSelectLayer: selectOne,
+    }}
+  />
+  );
+  // The Data tab's panel: the classic left Data tab, and the new Data tab's fallback.
+  const leftDockDataProps: React.ComponentProps<typeof DataPanel> = {
+    doc: st.doc,
+    selected: selEl ?? null,
+    scope: timelineScope,
+    state: engineState,
+    lastEvents,
+    feed,
+    status: { mode, ready: liveReady, connected, phase: phase || undefined, staleForMs: engineState?.status?.staleForMs },
+    disabled: readOnly,
+    onBind: bindField,
+    onSelect: select,
+    onMode: setMode,
+  };
+  const openMotionTab = () => designerActions.openTab('motion');
+  // What the context dock's appliesTo() sees.
+  const selectionInfo: SelectionInfo = {
+    kind: selected.length === 0 ? 'none' : selected.length === 1 ? 'single' : 'multi',
+    types: new Set(selected.map((sid) => locate(st.doc.elements, sid)?.el.type).filter(Boolean) as string[]),
+  };
+  // New shell: a StepRail click jumps to where that step is done (never a wizard).
+  const goToRailStep = (step: DesignerStep) => {
+    setActiveStep(step);
+    setPanelsHidden(false);
+    if (step === 'template') { setLeftTab('insert'); return; }
+    if (step === 'design') { setCtxTab('style'); setRightTab('inspect'); return; }
+    if (step === 'data') { setCtxTab('data'); setRightTab('inspect'); return; }
+    if (step === 'motion') { setCtxTab('motion'); setRightTab('inspect'); return; }
+    // publish: the open problem first (try with data / save), else the Publish dialog
+    const open = steps.find((x) => (x.id === 'preview' || x.id === 'save') && !x.done);
+    if (open) goToStep(open.id);
+    else if (!readOnly) setPublishOpen(true);
+  };
   const goToStep = (id: StepId) => {
     if (id === 'start') setLeftTab('insert');
     else if (id === 'size') { select([]); setRightTab('inspect'); }
@@ -1068,131 +1271,113 @@ function DesignerEditor({ id }: { id: string }) {
 
 
   return (
+    <DesignerProvider store={designerStore} actions={designerActions}>
+    <MotionProvider store={motion}>
     <SwatchContext.Provider value={swatches}>
-    <div className="flex h-screen flex-col overflow-hidden bg-neutral-950 text-slate-200" data-testid="designer-editor">
-      {/* toolbar */}
-      {/* One line, never wraps: on a narrow window it scrolls sideways instead of spilling over the canvas. */}
-      <div className="flex h-12 shrink-0 items-center gap-2 overflow-x-auto overflow-y-hidden whitespace-nowrap border-b border-white/10 bg-neutral-900 px-3 [&>*]:shrink-0">
-        <Link
-          to="/designer"
-          className="text-xs text-slate-400 hover:text-slate-100"
-          onClick={(e) => { if (ctl?.dirty && !locked) { e.preventDefault(); setLeaveOpen(true); } }}
-        >← Layouts</Link>
-        <div className="mx-1 h-5 w-px bg-white/10" />
-        {nameEdit !== null ? (
-          <input
-            autoFocus
-            aria-label="Design name"
-            className="w-[240px] rounded border border-amber-400/50 bg-black/40 px-1.5 py-0.5 text-sm font-semibold text-slate-100 outline-none"
-            value={nameEdit}
-            maxLength={120}
-            onChange={(e) => setNameEdit(e.target.value)}
-            onBlur={commitName}
-            onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commitName(); if (e.key === 'Escape') setNameEdit(null); }}
-          />
-        ) : (
-          <button
-            type="button"
-            disabled={readOnly || !meta}
-            onClick={() => setNameEdit(meta?.name || '')}
-            className="max-w-[170px] truncate rounded px-1 text-left 2xl:max-w-[260px] text-sm font-semibold text-slate-100 hover:bg-white/5 disabled:hover:bg-transparent"
-            title={meta ? `${meta.name} (click to rename)` : undefined}
-            data-testid="design-name"
-          >
-            {meta?.name || '…'}
-          </button>
-        )}
-        {locked && <span className="rounded bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-200">🔒 Production Locked</span>}
-        {themeSlot && (
-          <span className="hidden max-w-[160px] truncate rounded bg-emerald-500/15 2xl:inline px-2 py-0.5 text-[11px] font-semibold text-emerald-200" data-testid="theme-chip" title={themeSlot.theme.name}>
-            {themeSlot.theme.label} · {viewLabel(themeSlot.slot.viewKey)}
-          </span>
-        )}
-        <span className={cx('text-[11px]', saveStatusColor(status))} data-testid="save-status">
-          {load.kind === 'loading' ? 'Loading…' : locked ? 'Read-only' : SAVE_LABEL[status]}
-        </span>
-        {status === 'conflict' && !conflictOpen && <Btn small danger onClick={() => setConflictOpen(true)}>Resolve</Btn>}
-        {!readOnly && (
-          <label className="flex items-center gap-1 text-[11px] text-slate-400" title="Save automatically 2 s after you stop editing; failed saves are retried. Off = save with the Save button or Ctrl+S.">
-            <input type="checkbox" checked={autosave.auto} onChange={(e) => autosave.setAuto(e.target.checked)} data-testid="autosave-toggle" />
-            Autosave
-          </label>
-        )}
-
-        <div className="ml-3 flex items-center gap-1">
-          <Btn small disabled={readOnly || !st.past.length} onClick={() => dispatch({ type: 'undo' })} title="Undo (Ctrl+Z)">↶</Btn>
-          <Btn small disabled={readOnly || !st.future.length} onClick={() => dispatch({ type: 'redo' })} title="Redo (Ctrl+Shift+Z)">↷</Btn>
-        </div>
-
-        <div className="ml-3 flex overflow-hidden rounded border border-white/10" role="group" aria-label="Preview data source">
-          {(['live', 'sim'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMode(m)}
-              aria-pressed={mode === m}
-              className={cx('px-3 py-1 text-[11px] font-semibold tracking-wide', mode === m ? (m === 'live' ? 'bg-red-500/80 text-white' : 'bg-violet-500/70 text-white') : 'text-slate-400 hover:bg-white/5')}
-            >
-              {m === 'live' ? 'LIVE' : 'SIMULATION'}
-            </button>
-          ))}
-        </div>
-
-        <span
-          className={cx('ml-2 rounded px-1.5 py-0.5 text-[10px] font-semibold', mode === 'sim' ? 'bg-violet-500/15 text-violet-200' : connected && liveReady ? 'bg-red-500/15 text-red-200' : 'bg-amber-500/15 text-amber-200')}
-          title={mode === 'sim' ? 'The canvas shows made-up sample data, not a real match' : connected && liveReady ? 'The canvas follows the live match' : liveReady ? 'The live connection dropped: the canvas may show old values until it is back' : 'Choose a tournament and round under Live data (click the empty canvas)'}
-          data-testid="data-indicator"
-        >
-          {dataLabel}{boundCount ? ` · ${boundCount} bound` : ''}
-        </span>
-        <span className="hidden rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400 2xl:inline" title="Layers that have an animation" data-testid="animation-indicator">{animatedCount} animated</span>
-
-        <div className="ml-auto flex items-center gap-1">
-          <Btn small onClick={() => setGuideOpen(true)} title="How to build an overlay, step by step" data-testid="guide-button" aria-label="Guide">?<span className="hidden 2xl:inline"> Guide</span></Btn>
-          <div className="mx-1 h-5 w-px bg-white/10" />
-          <Btn small onClick={() => stepZoom(-1)} title="Zoom out (or scroll down over the canvas)">−</Btn>
-          <Btn small active={fitMode} onClick={() => setFitMode(true)} title="Fit to screen">{Math.round(zoom * 100)}%</Btn>
-          <Btn small onClick={() => stepZoom(1)} title="Zoom in (or scroll up over the canvas)">+</Btn>
-          <ToolbarMenu
-            label="View"
-            testId="view-menu-button"
-            title="Zoom, guides, grid and canvas preview options"
-            items={[
-              { label: 'Fit to screen', keys: 'Shift+1', onClick: () => setFitMode(true) },
-              { label: 'Fit width', onClick: fitWidth },
-              { label: 'Actual size (100 %)', keys: 'Ctrl+0', onClick: () => { setFitMode(false); setZoom(1); } },
-              { label: 'Centre canvas', onClick: centerCanvas },
-              null,
-              { label: 'Grid', keys: "Ctrl+'", checked: !!st.doc.editor?.grid?.show, disabled: readOnly, onClick: () => setEditorMeta({ grid: { size: 20, ...(st.doc.editor?.grid || {}), show: !st.doc.editor?.grid?.show } }, 'Grid') },
-              { label: 'Snap to grid', checked: !!st.doc.editor?.grid?.snap, disabled: readOnly, onClick: () => setEditorMeta({ grid: { size: 20, ...(st.doc.editor?.grid || {}), snap: !st.doc.editor?.grid?.snap } }, 'Grid snap') },
-              { label: 'Safe zones', title: 'Title-safe and action-safe guides', checked: safeZones || !!st.doc.editor?.safeArea, onClick: () => setSafeZones(!safeZones) },
-              null,
-              { label: 'Event popups (sample data)', title: 'Show event popups with sample data while idle', checked: previewEvents, onClick: () => setPreviewEvents(!previewEvents) },
-              { label: 'Autoplay animations', title: 'Play animations live on the canvas while you design (turn off to work on a still layout)', checked: playTimelines, onClick: () => setPlayTimelines(!playTimelines) },
-              null,
-              { label: 'Keyboard shortcuts', keys: '?', testId: 'shortcuts-button', onClick: () => setShortcutsOpen(true) },
-            ]}
-          />
-          <Btn small active={timelineOpen} onClick={() => setTimelineOpen(!timelineOpen)} title="Show the Animate panel (rules and keyframes)">Animate</Btn>
-          <div className="mx-1 h-5 w-px bg-white/10" />
-          <Btn small active={unsaved} disabled={readOnly || status === 'saving'} onClick={() => void ctl?.flush()} title="Save (Ctrl+S). Nothing is saved until you do." data-testid="save-button">
-            {status === 'saving' ? 'Saving…' : status === 'error' ? '● Retry save' : unsaved ? '● Save' : 'Save'}
-          </Btn>
-          <Btn small onClick={() => setPreviewOpen(true)} title="Full-screen preview of the draft">Preview</Btn>
-          {!accountLocked && <AccountLockBar compact />}
-          <ToolbarMenu
-            label="More"
-            testId="more-menu-button"
-            active={rightTab === 'history' || locked}
-            items={[
-              { label: 'Version history', checked: rightTab === 'history', onClick: () => setRightTab(rightTab === 'history' ? 'inspect' : 'history') },
-              { label: locked ? 'Unlock for editing' : 'Lock for production', title: locked ? 'Unlock for editing' : 'Blocks edits, publish and delete', disabled: !meta, onClick: toggleLock },
-              { label: 'Export theme file (.sstheme)', title: 'Download this layout as a theme file another account can import', testId: 'export-button', disabled: !meta || status === 'saving', onClick: () => void exportFile() },
-            ]}
-          />
-          <Btn active disabled={readOnly} onClick={() => setPublishOpen(true)}>Publish</Btn>
-        </div>
-      </div>
+    <div className="flex h-screen flex-col overflow-hidden bg-neutral-950 text-slate-200" data-testid="designer-editor" data-shell={newShell ? 'new' : undefined}>
+      {newShell ? (
+        <NewTopBar
+          ctl={ctl}
+          meta={meta}
+          loading={load.kind === 'loading'}
+          locked={locked}
+          accountLocked={accountLocked}
+          readOnly={readOnly}
+          status={status}
+          unsaved={unsaved}
+          conflictOpen={conflictOpen}
+          onResolveConflict={() => setConflictOpen(true)}
+          autosaveOn={autosave.auto}
+          setAutosave={autosave.setAuto}
+          nameEdit={nameEdit}
+          setNameEdit={setNameEdit}
+          commitName={commitName}
+          canUndo={!!st.past.length}
+          canRedo={!!st.future.length}
+          onUndo={() => dispatch({ type: 'undo' })}
+          onRedo={() => dispatch({ type: 'redo' })}
+          uiMode={ui.mode}
+          setUiMode={ui.setMode}
+          zoom={zoom}
+          setFitMode={setFitMode}
+          setZoom={setZoom}
+          stepZoom={stepZoom}
+          fitWidth={fitWidth}
+          centerCanvas={centerCanvas}
+          editor={st.doc.editor}
+          setEditorMeta={setEditorMeta}
+          safeZones={safeZones}
+          setSafeZones={setSafeZones}
+          timelineOpen={timelineOpen}
+          setTimelineOpen={setTimelineOpen}
+          rightTab={rightTab}
+          setRightTab={setRightTab}
+          toggleLock={toggleLock}
+          exportFile={exportFile}
+          onClassic={() => setNewShellFlag(false)}
+          onLeave={() => setLeaveOpen(true)}
+          onGuide={() => setGuideOpen(true)}
+          onShortcuts={() => setShortcutsOpen(true)}
+          onPreview={() => setPreviewOpen(true)}
+          onPublish={() => setPublishOpen(true)}
+        />
+      ) : (
+      <TopBar
+        ctl={ctl}
+        meta={meta}
+        loading={load.kind === 'loading'}
+        locked={locked}
+        accountLocked={accountLocked}
+        readOnly={readOnly}
+        themeSlot={themeSlot}
+        status={status}
+        unsaved={unsaved}
+        conflictOpen={conflictOpen}
+        onResolveConflict={() => setConflictOpen(true)}
+        autosaveOn={autosave.auto}
+        setAutosave={autosave.setAuto}
+        nameEdit={nameEdit}
+        setNameEdit={setNameEdit}
+        commitName={commitName}
+        canUndo={!!st.past.length}
+        canRedo={!!st.future.length}
+        onUndo={() => dispatch({ type: 'undo' })}
+        onRedo={() => dispatch({ type: 'redo' })}
+        mode={mode}
+        setMode={setMode}
+        connected={connected}
+        liveReady={liveReady}
+        dataLabel={dataLabel}
+        boundCount={boundCount}
+        animatedCount={animatedCount}
+        zoom={zoom}
+        fitMode={fitMode}
+        setFitMode={setFitMode}
+        setZoom={setZoom}
+        stepZoom={stepZoom}
+        fitWidth={fitWidth}
+        centerCanvas={centerCanvas}
+        editor={st.doc.editor}
+        setEditorMeta={setEditorMeta}
+        safeZones={safeZones}
+        setSafeZones={setSafeZones}
+        previewEvents={previewEvents}
+        setPreviewEvents={setPreviewEvents}
+        playTimelines={playTimelines}
+        setPlayTimelines={setPlayTimelines}
+        timelineOpen={timelineOpen}
+        setTimelineOpen={setTimelineOpen}
+        onLeave={() => setLeaveOpen(true)}
+        onGuide={() => setGuideOpen(true)}
+        onShortcuts={() => setShortcutsOpen(true)}
+        onPreview={() => setPreviewOpen(true)}
+        onPublish={() => setPublishOpen(true)}
+        rightTab={rightTab}
+        setRightTab={setRightTab}
+        toggleLock={toggleLock}
+        exportFile={exportFile}
+      />
+      )}
 
       {locked && (
         <div className="flex shrink-0 items-center gap-3 border-b border-sky-500/20 bg-sky-500/10 px-4 py-2 text-xs text-sky-100">
@@ -1202,14 +1387,16 @@ function DesignerEditor({ id }: { id: string }) {
         </div>
       )}
       {accountLocked && <AccountLockBar />}
-      {load.kind === 'ready' && meta && <StepsBar steps={steps} onStep={goToStep} />}
+      {newShell
+        ? load.kind === 'ready' && meta && <StepRail steps={steps} active={activeStep} onStep={goToRailStep} />
+        : load.kind === 'ready' && meta && <StepsBar steps={steps} onStep={goToStep} />}
       {banner && (
         <div className="flex shrink-0 items-center gap-3 border-b border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-100">
           <span>{banner}</span>
           <button type="button" className="ml-auto text-amber-200/70 hover:text-amber-100" onClick={() => setBanner(null)}>✕</button>
         </div>
       )}
-      {mode === 'live' && load.kind === 'ready' && meta && (
+      {!newShell && mode === 'live' && load.kind === 'ready' && meta && (
         <LiveSourceBar
           defaults={meta.defaults}
           onDefaults={setDefaults}
@@ -1221,249 +1408,144 @@ function DesignerEditor({ id }: { id: string }) {
       )}
 
       <div className="flex min-h-0 flex-1">
-        {/* left */}
-        <div className={cx('w-64 shrink-0 flex-col border-r border-white/10 bg-neutral-900/60', panelsHidden ? 'hidden' : 'flex')}>
-          <div className="flex items-stretch">
-            <div className="min-w-0 flex-1"><Tabs tabs={[{ id: 'layers', label: 'Layers' }, { id: 'insert', label: 'Insert' }, { id: 'assets', label: 'Assets' }, { id: 'dataPanel', label: 'Data' }, { id: 'graphics', label: 'Graphics' }] as const} value={leftTab} onChange={setLeftTab} /></div>
-            <div className="flex items-center border-b border-white/5 pr-2 pt-2"><InfoButton topic={leftTab} /></div>
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto">
-            <PanelBoundary name="Left panel">
-              {leftTab === 'graphics' ? (
-                <BuiltinBrowser doc={st.doc} state={engineState} disabled={readOnly} onInsert={insertBuiltin} />
-              ) : leftTab === 'dataPanel' ? (
-                <DataPanel
-                  doc={st.doc}
-                  selected={selEl ?? null}
-                  scope={timelineScope}
-                  state={engineState}
-                  lastEvents={lastEvents}
-                  feed={feed}
-                  status={{ mode, ready: liveReady, connected, phase: phase || undefined, staleForMs: engineState?.status?.staleForMs }}
-                  disabled={readOnly}
-                  onBind={bindField}
-                  onSelect={select}
-                  onMode={setMode}
-                />
-              ) : leftTab === 'assets' ? (
-                <>
-                  {selEl && acceptsImage(selEl) && (
-                    <div className="border-b border-white/5 px-3 py-2 text-[10px] text-emerald-200/90">Click an image to put it in “{selEl.name || selEl.type}”.</div>
-                  )}
-                  <AssetGrid
-                    library={assets}
-                    manage
-                    disabled={readOnly}
-                    currentId={assetIdOf(selEl?.imageFill?.src) || assetIdOf(selEl?.src)}
-                    onPick={(a) => applyAsset(a, { id: selEl && acceptsImage(selEl) ? selEl.id : null })}
-                  />
-                </>
-              ) : leftTab === 'insert' ? (
-                <InsertPanel doc={st.doc} selected={selected} disabled={readOnly} onInsert={insert} onImportCss={() => openCssImport('layer')} onImportCode={() => openCssImport('code')} onNote={setBanner} />
-              ) : (
-                <LayersPanel
-                  elements={st.doc.elements}
-                  selected={selected}
-                  disabled={readOnly}
-                  onSelect={select}
-                  onToggle={onLayerToggle}
-                  onRename={onLayerRename}
-                  onDelete={onLayerDelete}
-                  onReorder={onLayerReorder}
-                  onMoveToParent={onLayerMoveToParent}
-                  onGroup={group}
-                  onUngroup={ungroup}
-                  canGroup={canGroup}
-                  canUngroup={canUngroup}
-                  renameRequest={renameRequest}
-                />
-              )}
-            </PanelBoundary>
-          </div>
-        </div>
+        {newShell ? <AddDock {...leftDockProps} uiMode={ui.mode} /> : <LeftDock {...leftDockProps} />}
 
-        {/* canvas */}
-        <ToolPalette tool={tool} setTool={setTool} disabled={readOnly} polygonShape={polygonShape} setPolygonShape={setPolygonShape} />
-        <div
-          ref={viewportRef}
-          className="relative min-w-0 flex-1 overflow-auto bg-[#0d0d11]"
-          style={{ cursor: handActive ? 'grab' : undefined }}
-          onPointerDownCapture={onViewportPointerDown}
-        >
-          <div className="flex min-h-full min-w-full items-center justify-center p-8" style={{ width: 'max-content', height: 'max-content' }}>
-            <PanelBoundary name="Canvas">
-              {load.kind === 'loading' ? (
-                <div className="text-xs text-slate-500">Loading layout…</div>
-              ) : (
-                <Canvas
-                  doc={st.doc}
-                  selected={selected}
-                  distort={distort && selected.length === 1}
-                  state={engineState}
-                  events={engine}
-                  previewEvents={previewEvents}
-                  sampleEvent={sample}
-                  assetBase={meta?.assetBase || undefined}
-                  zoom={zoom}
-                  showSafeZones={safeZones || !!st.doc.editor?.safeArea}
-                  margin={st.doc.editor?.margin}
-                  onGestureCancel={onGestureCancel}
-                  onContextMenu={setCtxMenu}
-                  onDropFiles={readOnly ? undefined : (files, target) => void onDropFiles(files, target)}
-                  onDropAsset={readOnly ? undefined : onDropAsset}
-                  onDropField={readOnly ? undefined : onDropField}
-                  adjustId={adjustId}
-                  onAdjustImage={onAdjustImage}
-                  onAdjustEnd={endAdjust}
-                  onSelect={select}
-                  onGeometry={onGeometry}
-                  onGestureEnd={onGestureEnd}
-                  playTimelines={playTimelines && !(keyframesOpen && tlPreviewing)}
-                  onAir={mode === 'sim' && onAir}
-                  onClipPlay={mode === 'sim' ? onClipPlay : undefined}
-                  previewStore={previewStore}
-                  hideRulers={rulersHidden}
-                  onCreateShape={onCreateShape}
-                  onAltDuplicate={onAltDuplicate}
-                  tool={readOnly ? 'select' : tool}
-                  docGuides={st.doc.editor?.guides || { v: [], h: [] }}
-                  grid={st.doc.editor?.grid || {}}
-                  onGuidesChange={(g) => setEditorMeta({ guides: g }, 'Guides')}
-                  onCreatePath={onCreatePath}
-                  onPathEdit={onPathEdit}
-                  onEyedrop={onEyedrop}
-                  onElementDoubleClick={(id, o) => {
-                    // A frame with a picture: move the picture inside it (Alt+double-click types its text instead).
-                    // A drawn path without text: edit its points. Text layers and shapes: type on the canvas.
-                    if (!o?.alt && startAdjust(id)) return;
-                    const el = locate(st.doc.elements, id)?.el;
-                    if (el?.type === 'path' && !o?.alt && !hasShapeText(el)) { setTool('direct'); return; }
-                    startTextEdit(id);
-                  }}
-                  overlay={textEditId && textEditScope ? (
-                    <InlineTextEditor
-                      doc={st.doc}
-                      id={textEditId}
-                      zoom={zoom}
-                      scope={textEditScope}
-                      onCommit={commitText}
-                      onCancel={endTextEdit}
-                      onDisconnect={(shown) => exec(editElements(stRef.current.doc, [textEditId], (el) => disconnectText(el, shown), 'Type own text'))}
-                      onRebind={(path) => exec(editElements(stRef.current.doc, [textEditId], (el) => ({ ...el, bind: { ...(el.bind || {}), text: { ...(el.bind?.text || {}), path } } }), 'Bind text'))}
-                    />
-                  ) : null}
-                  onToolExit={() => setTool('select')}
-                />
-              )}
-            </PanelBoundary>
-          </div>
-        </div>
-
-        {/* right */}
-        <div className={cx('w-80 shrink-0 overflow-y-auto border-l border-white/10 bg-neutral-900/60', panelsHidden && 'hidden')}>
-          <PanelBoundary name="Inspector">
-            {rightTab === 'history' && meta ? (
-              <HistoryPanel
-                layoutId={id}
-                draftRev={ctl?.rev ?? meta.draftRev}
-                publishedRev={meta.publishedRev}
-                updatedAt={meta.updatedAt}
-                disabled={readOnly}
-                refreshKey={historyKey}
-                onRestore={restore}
-              />
-            ) : meta ? (
-              <Inspector
+        <CanvasArea
+          viewportRef={viewportRef}
+          loading={load.kind === 'loading'}
+          handActive={handActive}
+          onViewportPointerDown={onViewportPointerDown}
+          palette={{ tool, setTool, disabled: readOnly, polygonShape, setPolygonShape }}
+          canvas={{
+            doc: st.doc,
+            selected,
+            distort: distort && selected.length === 1,
+            state: engineState,
+            events: engine,
+            previewEvents: newShell ? mPreviewEvents : previewEvents,
+            sampleEvent: sample,
+            assetBase: meta?.assetBase || undefined,
+            zoom,
+            showSafeZones: safeZones || !!st.doc.editor?.safeArea,
+            margin: st.doc.editor?.margin,
+            onGestureCancel,
+            onContextMenu: setCtxMenu,
+            onDropFiles: readOnly ? undefined : (files, target) => void onDropFiles(files, target),
+            onDropAsset: readOnly ? undefined : onDropAsset,
+            onDropField: readOnly ? undefined : onDropField,
+            adjustId,
+            onAdjustImage,
+            onAdjustEnd: endAdjust,
+            onSelect: select,
+            onGeometry,
+            onGestureEnd,
+            playTimelines: newShell ? mPlayTimelines && !(newKeyframesOpen && mTlPreviewing) : playTimelines && !(keyframesOpen && tlPreviewing),
+            onAir: mode === 'sim' && (newShell ? mOnAir : onAir),
+            onClipPlay: mode === 'sim' ? (newShell ? motion.log.push : onClipPlay) : undefined,
+            previewStore: newShell ? motion.previewStore : previewStore,
+            hideRulers: rulersHidden,
+            onCreateShape,
+            onAltDuplicate,
+            tool: readOnly ? 'select' : tool,
+            docGuides: st.doc.editor?.guides || { v: [], h: [] },
+            grid: st.doc.editor?.grid || {},
+            onGuidesChange: (g) => setEditorMeta({ guides: g }, 'Guides'),
+            onCreatePath,
+            onPathEdit,
+            onEyedrop,
+            onElementDoubleClick: (id, o) => {
+              // A frame with a picture: move the picture inside it (Alt+double-click types its text instead).
+              // A drawn path without text: edit its points. Text layers and shapes: type on the canvas.
+              if (!o?.alt && startAdjust(id)) return;
+              const el = locate(st.doc.elements, id)?.el;
+              if (el?.type === 'path' && !o?.alt && !hasShapeText(el)) { setTool('direct'); return; }
+              startTextEdit(id);
+            },
+            overlay: textEditId && textEditScope ? (
+              <InlineTextEditor
                 doc={st.doc}
-                selected={selected}
-                distort={distort}
-                onDistort={setDistort}
-                state={engineState}
-                lastEvents={lastEvents}
-                feed={feed}
-                disabled={readOnly}
-                exec={exec}
-                onSelect={select}
-                name={meta.name}
-                onRename={rename}
-                defaults={meta.defaults}
-                onDefaults={setDefaults}
-                fontLibrary={fontLibrary}
-                onOpenAnimate={openAnimate}
-                documentExtra={documentExtra}
-                assets={assets}
-                assetBase={meta.assetBase || undefined}
-                onAdjustImage={startAdjust}
-                onEditCssLayer={() => openCssImport('layer')}
-                onEditCodeLayer={() => openCssImport('code')}
+                id={textEditId}
+                zoom={zoom}
+                scope={textEditScope}
+                onCommit={commitText}
+                onCancel={endTextEdit}
+                onDisconnect={(shown) => exec(editElements(stRef.current.doc, [textEditId], (el) => disconnectText(el, shown), 'Type own text'))}
+                onRebind={(path) => exec(editElements(stRef.current.doc, [textEditId], (el) => ({ ...el, bind: { ...(el.bind || {}), text: { ...(el.bind?.text || {}), path } } }), 'Bind text'))}
               />
-            ) : null}
-          </PanelBoundary>
-        </div>
-      </div>
+            ) : null,
+            onToolExit: () => setTool('select'),
+          }}
+        />
 
-      {timelineOpen && !panelsHidden && load.kind === 'ready' && (
-        <div className="flex h-64 shrink-0 flex-col border-t border-white/10 bg-neutral-900/80" data-testid="animate-dock">
-          <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-1 text-[11px]">
-            <span className="font-semibold uppercase tracking-[0.14em] text-slate-500">Animate</span>
-            <div className="flex overflow-hidden rounded border border-white/10" role="group" aria-label="Animation editor">
-              {([['animate', 'Simple rules'], ['keyframes', 'Keyframes']] as const).map(([v, label]) => (
-                <button key={v} type="button" aria-pressed={dockView === v} onClick={() => { previewStore.set(null); setDockView(v); }}
-                  className={cx('px-2.5 py-0.5', dockView === v ? 'bg-amber-400/20 text-amber-100' : 'text-slate-400 hover:bg-white/5')}>{label}</button>
-              ))}
-            </div>
-            {dockView === 'keyframes' && <InfoButton topic="keyframes" label="How keyframes work" />}
-            <Btn small disabled={readOnly} onClick={() => openCssImport('animation')} title="Paste CSS @keyframes and use them on a layer, or build a whole layer from HTML + CSS" data-testid="css-import-button">Import CSS…</Btn>
-            <button type="button" className="ml-auto text-slate-500 hover:text-slate-200" title="Hide the Animate panel" onClick={() => setTimelineOpen(false)}>✕</button>
-          </div>
-          <div className="min-h-0 flex-1">
-          <PanelBoundary name="Animate">
-            {dockView === 'animate' ? (
-              <AnimatePanel
-                doc={st.doc}
-                selectedId={selected.length === 1 ? selected[0] : null}
-                disabled={readOnly}
-                exec={exec}
-                scope={timelineScope}
-                sim={mode === 'sim' ? simRef.current?.controls ?? null : null}
-                onPreview={previewStore.set}
-                onEditKeyframes={editKeyframes}
-              />
-            ) : (
-            <TimelinePanel
-              doc={st.doc}
-              selectedId={selected.length === 1 ? selected[0] : null}
-              disabled={readOnly}
-              exec={exec}
-              scope={timelineScope}
-              sim={mode === 'sim' ? simRef.current?.controls ?? null : null}
-              ui={tlUi}
-              setUi={setTlUi}
-              onPreviewChange={setTlPreviewing}
-              previewStore={previewStore}
-              onSelectLayer={selectOne}
-            />
-            )}
-          </PanelBoundary>
-          </div>
-        </div>
-      )}
-
-      {/* status bar */}
-      <div className="flex h-8 shrink-0 items-center gap-3 border-t border-white/10 bg-neutral-900 px-3 text-[11px] text-slate-400">
-        <span className={cx('font-semibold', mode === 'live' ? 'text-red-300' : 'text-violet-300')}>{mode === 'live' ? 'LIVE' : 'SIMULATION'}</span>
-        <span data-testid="engine-phase">{phase ? phase.replace(/_/g, ' ').toLowerCase() : mode === 'live' && !liveReady ? 'no round selected' : 'idle'}</span>
-        {mode === 'sim' && simRef.current && <SimControls sim={simRef.current} onAir={onAir} setOnAir={setOnAir} log={simLog} clearLog={() => setSimLog([])} />}
-        {/* The sample-match controls need the room: zoom and the selection are in the toolbar / inspector anyway. */}
-        {mode !== 'sim' && <span className="ml-auto shrink-0">{Math.round(zoom * 100)}%</span>}
-        {mode !== 'sim' && (
-          <span className="min-w-0 truncate">
-            {selEl ?`${selEl.name || selEl.type} · ${Math.round(selEl.x)},${Math.round(selEl.y)} · ${Math.round(selEl.w)}×${Math.round(selEl.h)}` : selected.length ? `${selected.length} selected` : 'nothing selected'}
-          </span>
+        {newShell ? (
+          <ContextDock
+            hidden={panelsHidden}
+            tab={ctxTab}
+            setTab={(t) => { setCtxTab(t); setActiveStep(t === 'style' ? 'design' : t); }}
+            uiMode={ui.mode}
+            setUiMode={ui.setMode}
+            selection={selectionInfo}
+            history={rightTab === 'history' && meta ? <HistoryPanel {...historyProps} publishedRev={meta.publishedRev} updatedAt={meta.updatedAt} /> : null}
+            fallback={{
+              style: meta ? <Inspector {...inspectorProps} onOpenAnimate={openMotionTab} name={meta.name} defaults={meta.defaults} assetBase={meta.assetBase || undefined} /> : null,
+              data: <DataPanel {...leftDockDataProps} />,
+              motion: load.kind === 'ready' ? <AnimatePanel {...animateProps} /> : null,
+            }}
+          />
+        ) : (
+        <RightDock
+          hidden={panelsHidden}
+          rightTab={rightTab}
+          meta={meta}
+          history={historyProps}
+          inspector={inspectorProps}
+        />
         )}
-        <span className={cx('shrink-0', mode === 'sim' && 'ml-auto')}>{elementCount} elements</span>
-        {meta && meta.publishedRev > 0 && <span className="text-emerald-300/80">published rev {meta.publishedRev}</span>}
       </div>
+
+      {!newShell && timelineOpen && !panelsHidden && load.kind === 'ready' && classicAnimateDock}
+
+      {newShell ? (
+        <NewBottomDock
+          uiMode={ui.mode}
+          step={activeStep}
+          timelineOpen={timelineOpen && !panelsHidden && load.kind === 'ready'}
+          timelineFallback={classicAnimateDock}
+          testFallback={(
+            <ShellTestBar
+              uiMode={ui.mode}
+              mode={mode}
+              dataLabel={dataLabel}
+              boundCount={boundCount}
+              connected={connected}
+              liveReady={liveReady}
+              zoom={zoom}
+              stepZoom={stepZoom}
+              setFitMode={setFitMode}
+              selEl={selEl}
+              selectedCount={selected.length}
+              elementCount={elementCount}
+              publishedRev={meta?.publishedRev}
+            />
+          )}
+        />
+      ) : (
+      <StatusBar
+        mode={mode}
+        phase={phase}
+        liveReady={liveReady}
+        sim={simRef.current}
+        onAir={onAir}
+        setOnAir={setOnAir}
+        simLog={simLog}
+        clearSimLog={() => setSimLog([])}
+        zoom={zoom}
+        selEl={selEl}
+        selectedCount={selected.length}
+        elementCount={elementCount}
+        publishedRev={meta?.publishedRev}
+      />
+      )}
 
       {ctxMenu && <CanvasMenu x={ctxMenu.clientX} y={ctxMenu.clientY} items={menuItems} onClose={() => setCtxMenu(null)} />}
       {attachMenu && (
@@ -1493,17 +1575,11 @@ function DesignerEditor({ id }: { id: string }) {
       {guideOpen && load.kind === 'ready' && <QuickStart onClose={closeGuide} />}
       {shortcutsOpen && <ShortcutsPanel onClose={() => setShortcutsOpen(false)} />}
       {leaveOpen && (
-        <div className="fixed inset-0 z-[116] flex items-center justify-center bg-black/60 p-4" data-testid="leave-dialog">
-          <div className="w-full max-w-md rounded-lg border border-white/10 bg-neutral-900 p-5 text-slate-200 shadow-2xl" role="dialog" aria-label="Unsaved changes">
-            <div className="mb-1 text-sm font-semibold text-slate-100">You have unsaved changes</div>
-            <p className="mb-4 text-xs text-slate-400">This layout is only saved when you press Save. Leave now and the changes since your last save are lost.</p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Btn onClick={() => setLeaveOpen(false)}>Stay</Btn>
-              <Btn danger onClick={() => navigate('/designer')}>Leave without saving</Btn>
-              <Btn active onClick={async () => { await ctl?.flush(); if (ctl && !ctl.dirty && ctl.status === 'saved') navigate('/designer'); else setLeaveOpen(false); }}>Save and leave</Btn>
-            </div>
-          </div>
-        </div>
+        <LeaveDialog
+          onStay={() => setLeaveOpen(false)}
+          onLeave={() => navigate('/designer')}
+          onSaveAndLeave={async () => { await ctl?.flush(); if (ctl && !ctl.dirty && ctl.status === 'saved') navigate('/designer'); else setLeaveOpen(false); }}
+        />
       )}
       {conflictOpen && (
         <ConflictDialog
@@ -1565,6 +1641,8 @@ function DesignerEditor({ id }: { id: string }) {
       )}
     </div>
     </SwatchContext.Provider>
+    </MotionProvider>
+    </DesignerProvider>
   );
 }
 
@@ -1574,320 +1652,7 @@ function flattenAll(list: LayoutElement[], out: LayoutElement[] = []): LayoutEle
   return out;
 }
 
-/** Document panel: which custom theme (Theme9+) and view this layout fills. */
-function ThemeSection({ themes, layoutId, layoutName, published, disabled, onChanged }: {
-  themes: CustomTheme[];
-  layoutId: string;
-  layoutName: string;
-  published: boolean;
-  disabled?: boolean;
-  onChanged(): void;
-}) {
-  const current = findThemeSlot(themes, layoutId);
-  const initial: ThemeChoice = current ? { themeId: current.theme._id, viewKey: current.slot.viewKey } : { ...defaultThemeChoice(themes, layoutId, layoutName), themeId: 'none' };
-  const [choice, setChoice] = useState<ThemeChoice>(initial);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const dirty = choice.themeId !== initial.themeId || (choice.themeId !== 'none' && choice.viewKey !== initial.viewKey);
-  const apply = async () => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      const t = await applyThemeChoice(choice, layoutId, themes);
-      setMsg({ ok: true, text: t ? `Now in ${t.label} as ${viewLabel(choice.viewKey)}.` : 'Removed from its theme.' });
-      onChanged();
-    } catch (err) {
-      setMsg({ ok: false, text: apiErrorMessage(err, 'Could not update the theme') });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="border-b border-white/5 px-3 py-3" data-testid="theme-section">
-      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">Custom theme <InfoButton topic="customTheme" /></div>
-      <ThemeAssign themes={themes} layoutId={layoutId} value={choice} onChange={setChoice} disabled={disabled} />
-      <div className="mt-2 flex items-center gap-2">
-        <Btn small active={dirty} disabled={!dirty || busy || disabled} onClick={apply}>{busy ? 'Saving…' : 'Apply'}</Btn>
-        {!published && choice.themeId !== 'none' && <span className="text-[10px] text-amber-200/80">Shows in DisplayHud once published.</span>}
-      </div>
-      {msg && <div className={cx('mt-1 text-[10px]', msg.ok ? 'text-emerald-300' : 'text-red-300')}>{msg.text}</div>}
-    </div>
-  );
-}
-
 function summaryOf(full: LayoutSummary & { draft?: unknown }): LayoutSummary {
   const { draft: _draft, ...rest } = full as LayoutFull;
   return rest;
-}
-
-// ── simulation bar ──────────────────────────────────────────────────────────
-
-type SimLogEntry = ClipPlayInfo & { key: number; at: number };
-const SIM_LOG_MAX = 12;
-const SIM_PREF_KEY = 'ss.designer.sim';
-
-/** Per-viewer simulation settings (team count, on-air look); never required to render. */
-function readSimPref(key: 'teams' | 'onAir', fallback: number): number {
-  try {
-    const v = Number(JSON.parse(localStorage.getItem(SIM_PREF_KEY) || '{}')[key]);
-    return Number.isFinite(v) ? v : fallback;
-  } catch { return fallback; }
-}
-function writeSimPref(key: 'teams' | 'onAir', value: number) {
-  try {
-    const all = JSON.parse(localStorage.getItem(SIM_PREF_KEY) || '{}');
-    localStorage.setItem(SIM_PREF_KEY, JSON.stringify({ ...all, [key]: value }));
-  } catch { /* private window: the setting just isn't remembered */ }
-}
-
-function SimControls({ sim, onAir, setOnAir, log, clearLog }: {
-  sim: Simulation;
-  onAir: boolean;
-  setOnAir(v: boolean): void;
-  log: SimLogEntry[];
-  clearLog(): void;
-}) {
-  const c = sim.controls;
-  const [scenario, setScenario] = useState('');
-  const [teams, setTeams] = useState(() => c.teamCount());
-  const [logOpen, setLogOpen] = useState(false);
-  const b = (label: string, fn: () => void, title?: string) => (
-    <button type="button" title={title} onClick={fn} className="shrink-0 whitespace-nowrap rounded border border-violet-400/30 px-1.5 py-[1px] text-[10px] text-violet-200 hover:bg-violet-500/20">{label}</button>
-  );
-  const latest = log[0];
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      <select
-        aria-label="Teams shown"
-        title="How many teams the sample match has. A list you design once repeats for every one of them."
-        className="rounded border border-violet-400/30 bg-transparent px-1 py-[1px] text-[10px] text-violet-200 outline-none"
-        value={teams}
-        onChange={(e) => { const n = Number(e.target.value); setTeams(n); c.setTeamCount(n); writeSimPref('teams', n); clearLog(); }}
-      >
-        {SIM_TEAM_COUNTS.map((n) => <option key={n} value={n} className="bg-neutral-900">{n === 1 ? '1 team' : `${n} teams`}</option>)}
-      </select>
-      <label className="flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded border border-violet-400/30 px-1.5 py-[1px] text-[10px] text-violet-200" title="On: layers that wait for an event (ELIMINATED bar, recall sweep, alerts) stay hidden until it happens, exactly as OBS shows them. Off: they stay visible so you can select and edit them.">
-        <input type="checkbox" className="h-3 w-3 accent-violet-400" checked={onAir} onChange={(e) => setOnAir(e.target.checked)} />
-        On air
-      </label>
-      <select
-        aria-label="Sample situation"
-        title="Jump the sample match to a typical moment, to see the design on it"
-        className="rounded border border-violet-400/30 bg-transparent px-1 py-[1px] text-[10px] text-violet-200 outline-none"
-        value={scenario}
-        onChange={(e) => { const s = SIM_SCENARIOS.find((x) => x.id === e.target.value); setScenario(e.target.value); if (s) s.run(c); }}
-      >
-        <option value="" className="bg-neutral-900">Sample situation…</option>
-        {SIM_SCENARIOS.map((s) => <option key={s.id} value={s.id} title={s.hint} className="bg-neutral-900">{s.label}</option>)}
-      </select>
-      {b('+Kill', () => c.kill())}
-      {b('+Elim', () => c.eliminate())}
-      {b('+Knock', () => c.knock(), 'Knock one player down')}
-      {b('Revive', () => c.revive(), 'Pick a knocked player back up')}
-      {b('Recall', () => c.recall(), 'A dead player comes back (recalls only happen on Rondo; the sample match is on Rondo)')}
-      <select
-        aria-label="Milestone"
-        title="Fire a milestone the theme Dom cards show (first blood, domination…)"
-        className="rounded border border-violet-400/30 bg-transparent px-1 py-[1px] text-[10px] text-violet-200 outline-none"
-        value=""
-        onChange={(e) => { if (e.target.value) c.milestone(e.target.value as SimMilestone); }}
-      >
-        <option value="" className="bg-neutral-900">Milestone…</option>
-        {SIM_MILESTONES.map((m) => <option key={m.id} value={m.id} className="bg-neutral-900">{m.label}</option>)}
-      </select>
-      {b('Firing', () => c.setFiring(true), 'One more team starts firing (stays on until Stop firing)')}
-      {b('Stop firing', () => c.setFiring(false), 'Every team stops firing')}
-      {b('Zone out', () => c.setOutsideZone(true), 'One team goes outside the safe zone')}
-      {b('Zone in', () => c.setOutsideZone(false), 'Everyone back inside the zone')}
-      {b('HP 30%', () => c.setHealth(30))}
-      {b('HP 100%', () => c.setHealth(100))}
-      {b('Shuffle', () => c.rankShuffle(), 'Change points / rank order')}
-      {b('Match start', () => c.matchStart())}
-      {b('Match end', () => c.matchEnd())}
-      {b('Reset', () => { c.reset(); clearLog(); })}
-      <div className="relative ml-1 shrink-0">
-        <button
-          type="button"
-          data-testid="sim-log-button"
-          onClick={() => setLogOpen((o) => !o)}
-          title="What just happened: every animation a sample event played, and the row it played on"
-          className={cx('block max-w-[240px] truncate whitespace-nowrap rounded border px-1.5 py-[1px] text-left text-[10px]', latest ? 'border-emerald-400/40 text-emerald-200' : 'border-white/10 text-slate-500')}
-        >
-          {latest ? `▶ ${latest.elementName}${latest.row ? ` · ${latest.row}` : ''}` : 'Nothing played yet'}
-        </button>
-        {logOpen && (
-          <div data-testid="sim-log" className="absolute bottom-7 right-0 z-50 w-[420px] rounded-md border border-white/10 bg-neutral-900 p-2 text-[11px] text-slate-300 shadow-2xl">
-            <div className="mb-1 flex items-center justify-between">
-              <span className="font-semibold text-slate-100">What just happened</span>
-              <button type="button" className="text-[10px] text-slate-500 hover:text-slate-300" onClick={clearLog}>Clear</button>
-            </div>
-            {log.length === 0 ? (
-              <p className="text-slate-500">Press +Kill, +Elim, Recall… — each animation that plays is listed here with the row it played on, so you can check a bar built once works for every team.</p>
-            ) : (
-              <ul className="max-h-60 space-y-0.5 overflow-auto">
-                {log.map((e) => (
-                  <li key={e.key} className="flex gap-2">
-                    <span className="shrink-0 text-emerald-300">▶</span>
-                    <span className="min-w-0">
-                      <span className="text-slate-100">{e.elementName}</span>
-                      {e.row && <span className="text-violet-200"> · {e.row}</span>}
-                      <span className="block truncate text-slate-500">{e.clipName}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-type PreviewBackdrop = 'checker' | 'black' | 'white' | 'green';
-const BACKDROPS: Record<PreviewBackdrop, { label: string; style: React.CSSProperties }> = {
-  checker: { label: 'Transparent', style: { backgroundColor: '#1a1a1f', backgroundImage: 'linear-gradient(45deg,#232329 25%,transparent 25%),linear-gradient(-45deg,#232329 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#232329 75%),linear-gradient(-45deg,transparent 75%,#232329 75%)', backgroundSize: '24px 24px', backgroundPosition: '0 0,0 12px,12px -12px,-12px 0' } },
-  black: { label: 'Black', style: { backgroundColor: '#000000' } },
-  white: { label: 'White', style: { backgroundColor: '#ffffff' } },
-  green: { label: 'Green', style: { backgroundColor: '#00b140' } },
-};
-
-/**
- * Full-window preview of the draft, with no editing chrome. "With animation"
- * is the runtime renderer (what OBS gets); "Still" is the same layout at rest.
- * The data is whatever the editor is on (live or simulation) and can be
- * switched here; simulated data is always labelled.
- */
-function PreviewOverlay({ doc, state, engine, assetBase, publishedUrl, onClose, mode, liveReady, onMode }: {
-  doc: LayoutDocument; state: any; engine: any; assetBase?: string; publishedUrl: string | null; onClose(): void;
-  mode: PreviewMode; liveReady: boolean; onMode(m: PreviewMode): void;
-}) {
-  const root = useRef<HTMLDivElement>(null);
-  const [animated, setAnimated] = useState(true);
-  const [backdrop, setBackdrop] = useState<PreviewBackdrop>('checker');
-  const [actual, setActual] = useState(false);
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    // Esc leaves full screen first (the browser does that itself), then closes the preview.
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) onClose(); };
-    const onFull = () => setFull(!!document.fullscreenElement);
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('fullscreenchange', onFull);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.removeEventListener('fullscreenchange', onFull);
-      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-    };
-  }, [onClose]);
-  const toggleFull = () => {
-    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-    else void root.current?.requestFullscreen?.().catch(() => {});
-  };
-  const seg = 'px-2 py-0.5 text-[11px]';
-  const on = 'bg-amber-400/20 text-amber-100';
-  const off = 'text-slate-400 hover:bg-white/5';
-  return (
-    <div ref={root} className="fixed inset-0 z-[90] flex flex-col bg-black" data-testid="preview-overlay">
-      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 bg-neutral-900 px-3 py-1 text-xs text-slate-300">
-        <span className="font-semibold text-slate-100">Preview</span>
-        <div className="flex overflow-hidden rounded border border-white/10" role="group" aria-label="Animation">
-          <button type="button" aria-pressed={animated} className={cx(seg, animated ? on : off)} onClick={() => setAnimated(true)} title="As OBS plays it: entrances, exits, event popups on real events">With animation</button>
-          <button type="button" aria-pressed={!animated} className={cx(seg, !animated ? on : off)} onClick={() => setAnimated(false)} title="Every layer at rest, nothing moving">Still</button>
-        </div>
-        <div className="flex overflow-hidden rounded border border-white/10" role="group" aria-label="Data">
-          <button type="button" aria-pressed={mode === 'sim'} className={cx(seg, mode === 'sim' ? 'bg-violet-500/60 text-white' : off)} onClick={() => onMode('sim')}>Simulation</button>
-          <button type="button" aria-pressed={mode === 'live'} className={cx(seg, mode === 'live' ? 'bg-red-500/70 text-white' : off)} onClick={() => onMode('live')} title={liveReady ? 'The live match' : 'Choose a tournament and round first (Live data, in the Document panel)'}>Live</button>
-        </div>
-        <div className="flex overflow-hidden rounded border border-white/10" role="group" aria-label="Background">
-          {(Object.keys(BACKDROPS) as PreviewBackdrop[]).map((b) => (
-            <button key={b} type="button" aria-pressed={backdrop === b} className={cx(seg, backdrop === b ? on : off)} onClick={() => setBackdrop(b)}>{BACKDROPS[b].label}</button>
-          ))}
-        </div>
-        <div className="flex overflow-hidden rounded border border-white/10" role="group" aria-label="Size">
-          <button type="button" aria-pressed={!actual} className={cx(seg, !actual ? on : off)} onClick={() => setActual(false)}>Fit</button>
-          <button type="button" aria-pressed={actual} className={cx(seg, actual ? on : off)} onClick={() => setActual(true)} title={`Actual pixels: ${doc.stage.width} × ${doc.stage.height}`}>100 %</button>
-        </div>
-        <Btn small active={full} onClick={toggleFull}>{full ? 'Exit full screen' : 'Full screen'}</Btn>
-        {mode === 'sim'
-          ? <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet-200" data-testid="preview-data-label">SIMULATED DATA</span>
-          : <span className={cx('rounded px-1.5 py-0.5 text-[10px] font-semibold', liveReady ? 'bg-red-500/20 text-red-200' : 'bg-amber-500/20 text-amber-200')} data-testid="preview-data-label">{liveReady ? 'LIVE DATA' : 'LIVE: NO ROUND CHOSEN'}</span>}
-        {publishedUrl && <Btn small onClick={() => window.open(`${publishedUrl}${publishedUrl.includes('?') ? '&' : '?'}debug=1`, '_blank', 'noopener')}>Open published output</Btn>}
-        <Btn small className="ml-auto" onClick={onClose}>Back to editing (Esc)</Btn>
-      </div>
-      <div className={cx('relative min-h-0 flex-1', actual && 'overflow-auto')} style={BACKDROPS[backdrop].style}>
-        <div style={actual ? { width: doc.stage.width, height: doc.stage.height, position: 'relative' } : { position: 'absolute', inset: 0 }}>
-          {animated
-            ? <LayoutRenderer key="run" layout={doc} state={state} events={engine} assetBase={assetBase} fit={actual ? 1 : 'contain'} />
-            : <LayoutRenderer key="still" layout={doc} state={state} events={null} mode="editor" playTimelines={false} assetBase={assetBase} fit={actual ? 1 : 'contain'} />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function FullMessage({ title, body, retry }: { title: string; body: string; retry?(): void }) {
-  return (
-    <div className="flex h-screen items-center justify-center bg-neutral-950 px-6 text-slate-200">
-      <div className="max-w-sm text-center">
-        <p className="mb-2 text-lg font-semibold">{title}</p>
-        <p className="mb-6 text-sm text-slate-400">{body}</p>
-        <div className="flex justify-center gap-2">
-          <Link to="/designer" className="rounded border border-white/10 px-4 py-2 text-sm hover:bg-white/5">Back to layouts</Link>
-          {retry && <button type="button" onClick={retry} className="rounded border border-white/10 px-4 py-2 text-sm hover:bg-white/5">Retry</button>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-const TOOLS: Array<{ id: DrawTool; label: string; title: string }> = [
-  { id: 'select', label: '↖', title: 'Select / move (V)' },
-  { id: 'frame', label: '⌗', title: 'Frame: a box that clips whatever is put inside it. Drag to draw (K)' },
-  { id: 'rect', label: '▭', title: 'Rectangle — drag to draw (R)' },
-  { id: 'roundRect', label: '▢', title: 'Rounded rectangle — drag to draw (U)' },
-  { id: 'ellipse', label: '◯', title: 'Ellipse — drag to draw (O)' },
-  { id: 'polygon', label: '⬡', title: 'Polygon — drag to draw (Y). Click it again to choose the shape' },
-  { id: 'line', label: '╱', title: 'Line — drag to draw (L)' },
-  { id: 'text', label: 'T', title: 'Text — click or drag (T)' },
-  { id: 'image', label: '▣', title: 'Image from your library: click, or drag a box for it (M). You can also drop a file on the canvas' },
-  { id: 'direct', label: '⌖', title: 'Direct select — edit path points (A)' },
-  { id: 'pen', label: '✒', title: 'Pen — click for corners, drag for curves (P)' },
-  { id: 'pencil', label: '✎', title: 'Pencil — freehand (Shift+P)' },
-  { id: 'hand', label: '✋', title: 'Hand — pan the canvas (H, or hold Space)' },
-  { id: 'eyedropper', label: '💧', title: 'Eyedropper — click a layer to copy its color onto the selection (I)' },
-];
-
-function ToolPalette({ tool, setTool, disabled, polygonShape, setPolygonShape }: {
-  tool: DrawTool; setTool(t: DrawTool): void; disabled?: boolean; polygonShape: string; setPolygonShape(id: string): void;
-}) {
-  return (
-    <div className="relative flex w-10 shrink-0 flex-col items-center gap-1 overflow-visible border-r border-white/10 bg-neutral-900/80 py-2" data-testid="tool-palette">
-      {tool === 'polygon' && !disabled && (
-        <div className="absolute left-full top-2 z-30 ml-1 w-40 rounded border border-white/10 bg-neutral-950 p-1 shadow-2xl" role="listbox" aria-label="Polygon shape" data-testid="polygon-shapes">
-          <div className="px-1.5 pb-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">Shape to draw</div>
-          {SHAPE_PRESETS.map((p) => (
-            <button key={p.id} type="button" role="option" aria-selected={polygonShape === p.id} onClick={() => setPolygonShape(p.id)}
-              className={cx('block w-full rounded px-1.5 py-1 text-left text-[11px]', polygonShape === p.id ? 'bg-amber-400/20 text-amber-100' : 'text-slate-300 hover:bg-white/10')}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {TOOLS.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          title={t.title}
-          aria-pressed={tool === t.id}
-          data-tool={t.id}
-          disabled={disabled && t.id !== 'select' && t.id !== 'hand'}
-          onClick={() => setTool(t.id)}
-          className={cx('flex h-8 w-8 items-center justify-center rounded text-sm disabled:opacity-30', tool === t.id ? 'bg-amber-400/20 text-amber-100' : 'text-slate-400 hover:bg-white/5 hover:text-slate-100')}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
 }

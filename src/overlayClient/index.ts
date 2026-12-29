@@ -1,8 +1,8 @@
 // Public entry point of the external overlay client — bundled by
 // desktop-app/relay/build-sdk.mjs and served by the local relay at
-// http://127.0.0.1:8787/sdk/v1/overlay-client.js.
+// http://127.0.0.1:8788/sdk/v1/overlay-client.js.
 //
-//   import { connectOverlay } from 'http://127.0.0.1:8787/sdk/v1/overlay-client.js';
+//   import { connectOverlay } from 'http://127.0.0.1:8788/sdk/v1/overlay-client.js';
 //   const feed = connectOverlay({ tournamentId, roundId });
 //   feed.subscribe((state) => render(state));
 //

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 /* THEME8 "WHITE LABEL" — Overall Fraggers ("ROAD TO MVP").
    Data preserved: top 4 by the shared Fragger Score pooled from matchDatas
@@ -307,7 +308,7 @@ const Header: React.FC<{ tournament: Tournament; round?: Round | null; match?: M
         {/* logo tile — ink */}
         <div style={{ width: PLATE_H, height: PLATE_H, background: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
           <img
-            src={tournament.torLogo || '/def_logo.png'}
+            src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'}
             alt=""
             style={{ width: 96, height: 96, maxWidth: 'none', objectFit: 'contain', display: 'block', ...pop(text, 0) }}
           />

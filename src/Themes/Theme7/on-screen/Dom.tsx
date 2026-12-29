@@ -3,6 +3,7 @@ import { MatchData, Player } from '../../shared/hooks/unsortteams';
 import { useKillMilestones, MilestoneType } from '../../shared/hooks/killMilestones';
 import StolenFromStrip from '../../shared/overlays/StolenFromStrip';
 import { TeamLogoSvg } from '../../shared/components/TeamLogo';
+import { playerPhoto } from '../../shared/playerPhoto';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // freshly-merged `matchData` down as a prop. Milestone DETECTION (first
 // blood, kill streaks, grenade / vehicle / damage / airdrop) is the shared
@@ -135,7 +136,7 @@ const Dom: React.FC<DomProps> = React.memo(({ tournament, round, match, matchDat
           <rect x="194" y="422" width="76" height="3" fill="black"/>
           <rect x="315" y="422" width="76" height="3" fill="black"/>
 
-          <image clipPath="url(#playerClip)" x="-10" y="323" width="190" height="190" href={displayedPlayer.picUrl || '/def_char.png'} />
+          <image clipPath="url(#playerClip)" x="-10" y="323" width="190" height="190" href={playerPhoto(displayedPlayer.picUrl) || '/def_char.png'} />
           <TeamLogoSvg x="267" y="391" width="50" height="50" logo={displayedPlayer.teamLogo} flag={displayedPlayer.teamFlag} fallback={'/def_logo.png'} />
 
           <text x="297" y="469" textAnchor="middle" fill="black" fontSize="30" fontFamily="AGENCYB" fontWeight="bold">{displayedPlayer.playerName}</text>

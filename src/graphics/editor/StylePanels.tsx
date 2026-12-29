@@ -5,10 +5,11 @@
 import React, { useState } from 'react';
 import type { BlendMode, Effect, EffectType, ElementMask, LayoutDocument, LayoutElement } from '../schema/layoutTypes.ts';
 import { alignCmd, distributeCmd, matchSizeCmd, type AlignMode } from './align.ts';
-import type { Command } from './store.ts';
+import { type Command, editElements } from './store.ts';
 import { BLEND_MODES, EFFECT_TYPES } from '../schema/layoutSchema.js';
 import { defaultEffect } from '../renderer/effects.ts';
-import { Btn, ColorInput, Field, Grid2, NumberInput, Section, Select, cx } from './ui.tsx';
+import { Btn, ColorInput, Field, Grid2, NumberInput, Select, cx } from './ui.tsx';
+import { SectionWrap } from './inspector/chrome.tsx';
 import { GradientEditor } from './GradientEditor.tsx';
 import { DataLinkContext } from './dataLink.tsx';
 import { SHAPE_PRESETS, presetMask } from './shapes.ts';
@@ -36,6 +37,11 @@ export function pasteStyle(el: LayoutElement): LayoutElement {
   return next;
 }
 export const hasCopiedStyle = () => !!styleClipboard;
+/** Paste the copied look onto every layer in `ids` as ONE undo step (multi-select ▸ Paste style to all). */
+export function pasteStyleCmd(doc: LayoutDocument, ids: string[]): Command | null {
+  if (!styleClipboard) return null;
+  return editElements(doc, ids, pasteStyle, ids.length === 1 ? 'Paste style' : `Paste style to ${ids.length} layers`);
+}
 
 export function EffectsSection({ el, edit }: { el: LayoutElement; edit: Edit }) {
   const effects = el.effects || [];
@@ -44,7 +50,7 @@ export function EffectsSection({ el, edit }: { el: LayoutElement; edit: Edit }) 
     edit(`effects.${i}`, (e) => setList(e, (e.effects || []).map((fx, j) => (j === i ? { ...fx, ...patch } : fx))), 'Edit effect');
   const blend = typeof el.style?.blendMode === 'string' ? el.style.blendMode : 'normal';
   return (
-    <Section
+    <SectionWrap
       title="Effects"
       help="effects"
       right={
@@ -110,7 +116,7 @@ export function EffectsSection({ el, edit }: { el: LayoutElement; edit: Edit }) 
           )}
         </div>
       ))}
-    </Section>
+    </SectionWrap>
   );
 }
 
@@ -119,7 +125,7 @@ export function MaskSection({ el, edit, canClip }: { el: LayoutElement; edit: Ed
   const setMask = (mask: ElementMask | undefined) => edit('mask', (e) => { const n = { ...e }; if (mask) n.mask = mask; else delete n.mask; return n; }, mask ? 'Mask' : 'Remove mask');
   const isImage = el.type === 'image' || el.type === 'teamLogo' || el.type === 'playerAvatar' || el.type === 'flag';
   return (
-    <Section title="Mask & clipping" help="mask">
+    <SectionWrap title="Mask & clipping" help="mask">
       <label className={cx('flex items-center gap-2 text-[11px]', !canClip && 'opacity-40')} title="Photoshop clipping mask: show this layer only inside the layer directly below it (Alt+click between layers)">
         <input type="checkbox" disabled={!canClip} checked={!!el.clipToBelow} onChange={(e) => edit('clipToBelow', (x) => { const n = { ...x }; if (e.target.checked) n.clipToBelow = true; else delete n.clipToBelow; return n; }, 'Clipping mask')} />
         Clip to layer below
@@ -170,7 +176,7 @@ export function MaskSection({ el, edit, canClip }: { el: LayoutElement; edit: Ed
           {el.crop && <Btn small onClick={() => edit('crop', (e) => { const n = { ...e }; delete n.crop; return n; }, 'Reset crop')}>Reset crop</Btn>}
         </>
       )}
-    </Section>
+    </SectionWrap>
   );
 }
 
@@ -186,25 +192,26 @@ const ALIGN_BTNS: Array<{ mode: AlignMode; label: string; title: string }> = [
 ];
 
 /** Align to the selection (2+ layers) or the stage (1 layer / "to stage"); distribute 3+. */
-export function AlignBar({ doc, selected, exec, disabled }: { doc: LayoutDocument; selected: string[]; exec(cmd: Command | null): void; disabled?: boolean }) {
+export function AlignBar({ doc: docProp, getDoc, selected, exec, disabled }: { doc?: LayoutDocument; /** New shell: the document at click time. */ getDoc?(): LayoutDocument; selected: string[]; exec(cmd: Command | null): void; disabled?: boolean }) {
   const [toStage, setToStage] = useState(false);
+  const d = () => (getDoc ? getDoc() : docProp!);
   if (!selected.length) return null;
   const stage = toStage || selected.length === 1;
   return (
     <div className="flex flex-wrap items-center gap-1 border-b border-white/5 px-3 py-2" data-testid="align-bar">
       {ALIGN_BTNS.map((b) => (
-        <Btn key={b.mode} small disabled={disabled} title={`${b.title}${stage ? ' (to stage)' : ''}`} onClick={() => exec(alignCmd(doc, selected, b.mode, toStage))}>{b.label}</Btn>
+        <Btn key={b.mode} small disabled={disabled} title={`${b.title}${stage ? ' (to stage)' : ''}`} onClick={() => exec(alignCmd(d(), selected, b.mode, toStage))}>{b.label}</Btn>
       ))}
       {selected.length >= 3 && (
         <>
-          <Btn small disabled={disabled} title="Distribute horizontally" onClick={() => exec(distributeCmd(doc, selected, 'h'))}>⋯</Btn>
-          <Btn small disabled={disabled} title="Distribute vertically" onClick={() => exec(distributeCmd(doc, selected, 'v'))}>⋮</Btn>
+          <Btn small disabled={disabled} title="Distribute horizontally" onClick={() => exec(distributeCmd(d(), selected, 'h'))}>⋯</Btn>
+          <Btn small disabled={disabled} title="Distribute vertically" onClick={() => exec(distributeCmd(d(), selected, 'v'))}>⋮</Btn>
         </>
       )}
       {selected.length >= 2 && (
         <>
-          <Btn small disabled={disabled} title="Match width to the first selected" onClick={() => exec(matchSizeCmd(doc, selected, 'w'))}>W=</Btn>
-          <Btn small disabled={disabled} title="Match height to the first selected" onClick={() => exec(matchSizeCmd(doc, selected, 'h'))}>H=</Btn>
+          <Btn small disabled={disabled} title="Match width to the first selected" onClick={() => exec(matchSizeCmd(d(), selected, 'w'))}>W=</Btn>
+          <Btn small disabled={disabled} title="Match height to the first selected" onClick={() => exec(matchSizeCmd(d(), selected, 'h'))}>H=</Btn>
           <label className="ml-auto flex items-center gap-1 text-[10px] text-slate-400"><input type="checkbox" checked={toStage} onChange={(e) => setToStage(e.target.checked)} /> to stage</label>
         </>
       )}

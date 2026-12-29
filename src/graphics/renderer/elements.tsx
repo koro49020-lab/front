@@ -9,6 +9,7 @@ import * as Fa from 'react-icons/fa';
 import type { Gradient, ImageFill, LayoutElement } from '../schema/layoutTypes.ts';
 import { resolveAssetUrl } from '../../overlayClient/client.ts';
 import { assetUrl } from './assets.ts';
+import { cdnImg, type CdnVariant } from '../../Themes/shared/cdnImage';
 import { boxCss, gradientCss, textCss } from './styleToCss.ts';
 import { transformPath } from './masks.ts';
 import { LAYER_BASE_CSS, fillTokens, hasTokens, isSafeLayerUrl, sanitizeCss, sanitizeHtmlToFragment } from './htmlCss.ts';
@@ -70,6 +71,22 @@ export function frameSource(el: LayoutElement, bound: Record<string, unknown>): 
   return typeof v === 'string' ? v : '';
 }
 
+/**
+ * A bound picture (a team's logo, a player's photo …) comes from the match
+ * data as the full stored upload. Ask the CDN for a size that fits the box,
+ * and on overlay pages / the desktop app take it from the relay's disk cache
+ * (cdnImg; not a Cloudinary upload → unchanged). A layer's own picture is
+ * left as it is.
+ */
+export function boundImage(url: string, el: LayoutElement): string {
+  if (!url || !el.bind?.src) return url;
+  const side = Math.max(Number((el as any).w) || 0, Number((el as any).h) || 0);
+  const kind: CdnVariant = el.type === 'flag' ? 'flag'
+    : el.type === 'teamLogo' ? (side > 200 ? 'torLogo' : 'logo')
+    : (side > 400 ? 'photoLarge' : 'photo');
+  return String(cdnImg(url, kind));
+}
+
 /** CSS for the <img> of a frame: fit, focal point, zoom (around the focal point). */
 export function imageFillCss(f: ImageFill | undefined): React.CSSProperties {
   const fit = f?.fit || 'cover';
@@ -90,7 +107,7 @@ export function imageFillCss(f: ImageFill | undefined): React.CSSProperties {
 
 /** The picture of a frame. A picture that will not load draws nothing: the frame stays. */
 function FrameImage({ el, bound, assetBase, onAssetError, clip }: Pick<LeafProps, 'el' | 'bound' | 'assetBase' | 'onAssetError'> & { clip?: React.CSSProperties }) {
-  const src = assetUrl(frameSource(el, bound), assetBase);
+  const src = boundImage(assetUrl(frameSource(el, bound), assetBase), el);
   const [failed, setFailed] = useState<string | null>(null);
   const retried = useRef(false);
   useEffect(() => { setFailed(null); retried.current = false; }, [src]);
@@ -222,7 +239,7 @@ const Image: React.FC<LeafProps> = ({ el, bound, style, assetBase, onAssetError 
   // (bound.flag is set by resolveBoundProps; empty = no flag, no switching).
   const { ref, flagSrc, dropFlag } = useLogoFlagSwitch<HTMLImageElement>(el.type === 'teamLogo' ? bound.flag : undefined);
   const raw = (el.bind?.src ? bound.src : el.src) as string | undefined;
-  const primary = raw ? assetUrl(String(raw), assetBase) : '';
+  const primary = raw && el.type !== 'video' ? boundImage(assetUrl(String(raw), assetBase), el) : (raw ? assetUrl(String(raw), assetBase) : '');
   const fallback = el.fallbackSrc ? assetUrl(el.fallbackSrc, assetBase) : '';
   // Primary, then fallback, then nothing — each tried once (the old single
   // "failed" value flipped between two broken URLs forever). When both are
@@ -238,7 +255,7 @@ const Image: React.FC<LeafProps> = ({ el, bound, style, assetBase, onAssetError 
     const t = setTimeout(() => { retried.current = true; setFailed({ p: false, f: false }); }, IMAGE_RETRY_MS);
     return () => clearTimeout(t);
   }, [gaveUp]);
-  const src = flagSrc ? assetUrl(flagSrc, assetBase) : logoSrc;
+  const src = flagSrc ? String(cdnImg(assetUrl(flagSrc, assetBase), 'flag')) : logoSrc;
   const onImgError = () => {
     if (flagSrc) { dropFlag(); return; }
     setFailed((prev) => (src === primary && !prev.p ? { ...prev, p: true } : { ...prev, f: true }));

@@ -3,6 +3,7 @@ import { rankingPageCount, useRankingPager } from '../../shared/hooks/rankingPag
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 // Match Standings in the lightning style (LiveStats / Upper / BattleBar / map).
 // White label: every colour comes from the tournament's primary / secondary
@@ -851,7 +852,7 @@ const MatchDataComponent: React.FC<MatchDataProps> = ({ tournament, round, match
       <div className="absolute flex items-stretch ms-anim" style={{ left: HERO.left, top: 30, animation: 'ms-slide-l .6s both ease-out' }}>
         <div className="w-[130px] h-[130px] flex items-center justify-center" style={{ background: themeGrad, clipPath: CUT_BOLT }}>
           {tournament.torLogo ? (
-            <img src={tournament.torLogo} alt="" className="w-[84px] h-[84px] object-contain -ml-[12px]" />
+            <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="w-[84px] h-[84px] object-contain -ml-[12px]" />
           ) : (
             <span className="-ml-[12px]">
               <Bolt size={48} color="#ffffff" />

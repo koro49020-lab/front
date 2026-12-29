@@ -27,4 +27,12 @@ export interface OcrRow {
   teamId?: string;
   uId?: string;
   similarity: number;
+  /** Where the name / kill count / team's rank number are drawn (preprocessed-image pixels), for the crop re-read in ocr.ts. */
+  nameRect?: Rect;
+  killsRect?: Rect;
+  rankRect?: Rect;
+  /** Other readings of the same name (page pass vs line re-read) — matching uses the best one. */
+  altNames?: string[];
 }
+
+export interface Rect { x0: number; y0: number; x1: number; y1: number; }

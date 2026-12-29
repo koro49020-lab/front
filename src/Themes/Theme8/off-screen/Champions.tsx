@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { pickStandingTeam } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 /* THEME8 "WHITE LABEL" — Champions.
    Data preserved: pickStandingTeam(matchDatas, overallData, 0) is the champion
@@ -749,7 +750,7 @@ const ChampionCard: React.FC<{
       <WipeX open={s1} width={CARD_BLOCK_W} edge={INK}>
         <div style={{ position: 'absolute', inset: 0, background: WHITE, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <img
-            src={tournament.torLogo || '/def_logo.png'}
+            src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'}
             alt=""
             style={{ width: 300, height: 300, maxWidth: 'none', objectFit: 'contain', ...pop(s1, 250) }}
           />
@@ -928,7 +929,7 @@ const RosterCard: React.FC<{
                 {tag}
               </div>
               <img
-                src={playerPhoto(player.picUrl) || DEF_PLAYER}
+                src={playerPhoto(player.picUrl, 'photoLarge') || DEF_PLAYER}
                 alt={player.playerName}
                 style={{
                   position: 'absolute',

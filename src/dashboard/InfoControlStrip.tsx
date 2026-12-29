@@ -1,11 +1,11 @@
-// Result controller under the Info link's 1920×1080 frame. Never rendered
-// inside OBS (window.obsstudio), and an OBS source is 1080 px tall anyway;
-// open the same Info link in a browser tab on the show PC and scroll below
+// Result controller under the Info link's stage (1920×1080, scaled to the window). Never rendered
+// inside OBS (window.obsstudio), and it sits below the stage, outside the source;
+// open the controller link (the Info link + &controls=1) in a browser tab on the show PC and scroll below
 // the picture: the rotation's items with the one on screen lit, Prev / Next /
 // Pause / Restart. A click goes to the local relay (showState.ts sendInfoCtl),
 // which pushes it to every Info source — OBS included. No server traffic.
 //
-// Not rendered at all inside OBS, or with ?controls=0.
+// Rendered only on the controller link (?controls=1), never inside OBS.
 
 import React, { useEffect, useState } from 'react';
 import { getRotationNow, useOverlayInfo, type RotationNow } from './overlayInfo.ts';
@@ -24,7 +24,7 @@ const btn: React.CSSProperties = {
   border: '1px solid #3a3f4b', background: '#1d2129', color: '#e8eaf0', cursor: 'pointer',
 };
 
-function Strip(): React.ReactElement {
+function Strip({ top }: { top: number }): React.ReactElement {
   const info = useOverlayInfo();
   const { showState } = useShowState();
   const [now, setNow] = useState<RotationNow | null>(() => getRotationNow());
@@ -36,13 +36,13 @@ function Strip(): React.ReactElement {
   }, []);
 
   const wrap: React.CSSProperties = {
-    position: 'absolute', top: FRAME_H, left: 0, width: 1920, minHeight: 200, boxSizing: 'border-box',
+    position: 'absolute', top, left: 0, width: '100%', minHeight: 200, boxSizing: 'border-box',
     padding: '16px 24px', background: '#0f1115', borderTop: '2px solid #2b6cff', color: '#e8eaf0',
     font: '500 18px system-ui, sans-serif', display: 'flex', flexDirection: 'column', gap: 12, zIndex: 10,
   };
 
   const status = showState?.inGame
-    ? (showState.blackInfo ? 'Game running — Info is black (no data, no load)' : 'Game running')
+    ? (showState.blackInfo ? 'Game running — Auto-result is black (no data, no load)' : 'Game running')
     : 'Result / between games';
 
   if (!now) {
@@ -50,17 +50,16 @@ function Strip(): React.ReactElement {
       <div style={wrap}>
         <div><b>Result controller</b> · {status}</div>
         <div style={{ opacity: 0.75 }}>
-          Showing one view: {info.view ? label(info.view, null) : '—'}. Set a rotation on the website (DisplayHud → Info → Rotate) to control it from here.
+          Showing one view: {info.view ? label(info.view, null) : '—'}. Set a rotation on the website (DisplayHud → Auto-result → Scene) to control it from here.
         </div>
       </div>
     );
   }
 
-  const { rotation, slot, order, paused } = now;
-  const n = rotation.items.length;
+  const { rotation, slot, order, starts, counts, total, page, paused } = now;
   const ms = rotation.intervalSec * 1000;
-  const loop = Math.floor(slot / n);
-  const pos = slot % n;
+  const loop = Math.floor(slot / total);
+  const pos = slot % total;
   const goSlot = (target: number, pause = paused) => {
     const s = Math.max(0, target);
     sendInfoCtl({ anchor: Date.now() - s * ms, paused: pause, slot: s });
@@ -80,15 +79,16 @@ function Strip(): React.ReactElement {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {order.map((itemIndex, i) => {
           const it = rotation.items[itemIndex];
-          const on = i === pos;
+          const on = pos >= starts[i] && pos < starts[i] + counts[i];
           return (
             <button
               key={`${itemIndex}-${i}`}
               type="button"
-              onClick={() => goSlot(loop * n + i)}
+              onClick={() => goSlot(loop * total + starts[i])}
               style={{ ...btn, background: on ? '#2b6cff' : btn.background, borderColor: on ? '#2b6cff' : '#3a3f4b' }}
             >
               {i + 1}. {label(it.view, it.page)}{it.theme ? ` (${it.theme})` : ''}
+              {counts[i] > 1 && ` · ${on && page !== null ? `page ${page + 1}/` : ''}${counts[i]} pages`}
             </button>
           );
         })}
@@ -97,9 +97,9 @@ function Strip(): React.ReactElement {
   );
 }
 
-const InfoControlStrip: React.FC<{ enabled: boolean }> = ({ enabled }) => {
+const InfoControlStrip: React.FC<{ enabled: boolean; top?: number }> = ({ enabled, top = FRAME_H }) => {
   if (!enabled || IN_OBS) return null;
-  return <Strip />;
+  return <Strip top={top} />;
 };
 
 export default InfoControlStrip;

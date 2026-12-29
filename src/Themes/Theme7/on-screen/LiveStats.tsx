@@ -1,16 +1,38 @@
 import SmashPointBar from '../../shared/components/SmashPointBar';
-import React, {
-  useEffect,
-  useState,
-  useMemo,
-  useCallback,
-  useRef,
-  memo,
-} from 'react';
+import React, { useMemo, memo, useContext } from 'react';
 import { useSortedTeams, isPlayerDead, Player, MatchData, SortedTeam } from '../../shared/hooks/unsortteams';
-import { useRecallEvents, RecallEvent } from '../../shared/hooks/recallEvents';
+import { useRecallEvents, useRecallsUsed, RecallEvent } from '../../shared/hooks/recallEvents';
+import {
+  LiveRowKeyframes,
+  useTransitionReady,
+  reorderTransition,
+  useEntranceDelay,
+  useEliminationFlash,
+  EliminatedWipe,
+  RecallLeftContext,
+  RecallColumn,
+  RecallLegendKey,
+  RECALL_COL_W,
+  fitRowHeight,
+  stableRows,
+  HEALTH_BAR_W,
+  HEALTH_BAR_GAP,
+  layoutCols,
+} from '../../shared/components/liveRowFx';
 import TeamRecallOverlay from '../../shared/components/TeamRecallOverlay';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+
+// Fixed row columns (px). They add up to the panel: 480, or 480 + the
+// RECALL column on Rondo. Header labels are centred over the same numbers.
+const rowCols = (recallOn: boolean) =>
+  layoutCols([
+    ['rank', 56],
+    ['tag', 210],
+    ['kills', 64],
+    ['pts', 64],
+    ['alive', 86],
+    ['recall', recallOn ? RECALL_COL_W : 0],
+  ]);
 // NOTE: SocketManager import removed — this component no longer opens its
 // own socket subscription. PublicThemeRenderer owns the single socket
 // connection, listens to 'bulkUpdate', and passes the freshly-merged
@@ -65,84 +87,9 @@ interface LiveStatsProps {
   overallData?: any;
 }
 
-// ─────────────────────────────────────────────
-// EliminatedOverlay
-// ─────────────────────────────────────────────
-interface EliminatedOverlayProps {
-  gradientStyle: React.CSSProperties;
-  rowHeight: number;
-  onDone: () => void;
-}
+// ELIMINATED wipe = shared EliminatedWipe (liveRowFx): same 1.5s wipe /
+// 2.5s hold / 3.3s done as Theme2/8/9, text 0.6 × row height.
 
-const EliminatedOverlay = memo(
-  ({ gradientStyle, rowHeight, onDone }: EliminatedOverlayProps) => {
-    const [phase, setPhase] = useState<'in' | 'out'>('in');
-    const [expanded, setExpanded] = useState(false);
-
-    useEffect(() => {
-      const rafId = requestAnimationFrame(() => setExpanded(true));
-      const outTimer = setTimeout(() => setPhase('out'), 2500);
-      const doneTimer = setTimeout(() => onDone(), 3300);
-      return () => {
-        cancelAnimationFrame(rafId);
-        clearTimeout(outTimer);
-        clearTimeout(doneTimer);
-      };
-    }, [onDone]);
-
-    const isExpanded = phase === 'in' && expanded;
-
-    return (
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          height: `${rowHeight}px`,
-          zIndex: 20,
-          overflow: 'hidden',
-          pointerEvents: 'none',
-        }}
-      >
-        <div
-          style={{
-            ...gradientStyle,
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            height: '100%',
-            width: isExpanded ? 'calc(100% - 5px)' : '0%',
-            transition:
-              phase === 'in'
-                ? 'width 1.5s cubic-bezier(0.22, 1, 0.36, 1)'
-                : 'width 0.6s cubic-bezier(0.55, 0, 1, 0.45)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            overflow: 'hidden',
-          }}
-        >
-          <span
-            style={{
-              fontFamily: 'RELIDUX, sans-serif',
-              fontSize: '1rem',
-              fontWeight: 'bold',
-              color: '#ffffff',
-              letterSpacing: '0.25em',
-              textShadow: '0 1px 6px rgba(0,0,0,0.6)',
-              opacity: phase === 'in' && expanded ? 1 : 0,
-              transition:
-                phase === 'in' ? 'opacity 0.4s ease 0.8s' : 'opacity 0.3s ease',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            ELIMINATED
-          </span>
-        </div>
-      </div>
-    );
-  }
-);
-EliminatedOverlay.displayName = 'EliminatedOverlay';
 
 // ─────────────────────────────────────────────
 // PlayerHealthBar
@@ -170,8 +117,8 @@ const PlayerHealthBar = memo(
 
     return (
       <div
-        className="relative w-[10px] bg-gray-600"
-        style={{ height: `${baseHealthBar}px` }}
+        className="relative flex-shrink-0 bg-gray-600"
+        style={{ width: HEALTH_BAR_W, height: `${baseHealthBar}px` }}
       >
         <div
           className={`absolute bottom-0 w-full transition-all duration-300 ${barColor}`}
@@ -216,24 +163,11 @@ const AnimatedTeamRowBase = ({
   transitionReady,
   recallEvents,
 }: AnimatedTeamRowProps) => {
-  const wasEliminatedRef = useRef(team.isAllDead);
-  const overlayKeyRef = useRef(0);
-  const [overlayKey, setOverlayKey] = useState(0);
-  const [showOverlay, setShowOverlay] = useState(false);
-
-  const handleOverlayDone = useCallback(() => setShowOverlay(false), []);
-
-  useEffect(() => {
-    if (team.isAllDead && !wasEliminatedRef.current) {
-      overlayKeyRef.current += 1;
-      setOverlayKey(overlayKeyRef.current);
-      setShowOverlay(true);
-    }
-    if (!team.isAllDead && wasEliminatedRef.current) {
-      setShowOverlay(false);
-    }
-    wasEliminatedRef.current = team.isAllDead;
-  }, [team.isAllDead]);
+  // ELIMINATED fires once on the alive → all-dead edge (shared Theme2/8/9 rule).
+  const elim = useEliminationFlash(team.isAllDead);
+  const entranceDelay = useEntranceDelay(index);
+  const recall = useContext(RecallLeftContext);
+  const cols = rowCols(recall.on);
 
   return (
     <div
@@ -243,8 +177,8 @@ const AnimatedTeamRowBase = ({
         right: 0,
         top: `${index * baseRowHeight}px`,
         height: `${baseRowHeight}px`,
-        transition: transitionReady ? 'top 0.7s cubic-bezier(0.4, 0, 0.2, 1)' : 'none',
-        opacity: team.isAllDead ? 0.7 : 1,
+        transition: reorderTransition(transitionReady),
+        opacity: team.isAllDead && !elim.show ? 0.7 : 1,
         zIndex: 1,
       }}
     >
@@ -260,8 +194,8 @@ const AnimatedTeamRowBase = ({
   }
 }`}</style>
       <div
-        className="w-full relative flex items-center text-black font-bold border-b-[#000000]  font-[RELIDUX] text-[2rem]"
-        style={{ height: `${baseRowHeight}px` }}
+        className="lrx-row w-full relative flex items-center text-black font-bold border-b-[#000000]  font-[RELIDUX] text-[2rem]"
+        style={{ height: `${baseRowHeight}px`, animationDelay: `${entranceDelay}ms` }}
       >
         {team.hasOutsideBlueCircle && !team.isAllDead && (
           <div
@@ -279,8 +213,8 @@ const AnimatedTeamRowBase = ({
 
         {/* Rank */}
         <div
-          className="relative w-[80px] flex items-center justify-center text-white overflow-hidden box-border border border-white"
-          style={{ height: `${baseRowHeight}px`, ...gradientStyle }}
+          className="relative flex-shrink-0 flex items-center justify-center text-white overflow-hidden box-border border border-white"
+          style={{ width: cols.rank.width, height: `${baseRowHeight}px`, ...gradientStyle }}
         >
           {/* Black overlay */}
           <div className="absolute inset-0 bg-black/70 pointer-events-none" />
@@ -319,8 +253,8 @@ const AnimatedTeamRowBase = ({
 
         {/* Tag */}
         <div
-          className="h-full w-[230px] flex items-center justify-start gap-2 pl-[10px] text-white bg-white box-border border border-white"
-          style={{ height: `${baseRowHeight}px`, ...gradientStyle }}
+          className="h-full flex-shrink-0 overflow-hidden flex items-center justify-start gap-2 pl-[10px] text-white bg-white box-border border border-white"
+          style={{ width: cols.tag.width, height: `${baseRowHeight}px`, ...gradientStyle }}
         >
           <TeamLogo
             style={{
@@ -334,25 +268,25 @@ const AnimatedTeamRowBase = ({
         </div>
 
         {/* Stats */}
-        <div className="h-full flex items-center text-white w-[260px] bg-[#000000d7] box-border border border-white overflow-hidden">
+        <div className="h-full flex-shrink-0 flex items-center text-white bg-[#000000d7] box-border border border-white overflow-hidden" style={{ width: cols.total - cols.kills.left }}>
           {/* Kills */}
-          <div className="w-[70px] h-full flex-shrink-0 flex items-center justify-center text-[19px] text-white text-center">
-            {team.totalKills}
+          <div className="h-full flex-shrink-0 flex items-center justify-center text-[19px] text-white text-center overflow-hidden" style={{ width: cols.kills.width }}>
+            <span key={team.totalKills} className="lrx-tick">{team.totalKills}</span>
           </div>
 
           {/* Points — kept intact from the SVG LiveStats version, placed beside kills */}
-          <div className="w-[70px] h-full flex-shrink-0 flex items-center justify-center text-[19px] text-white text-center border-l border-white/20">
-            {team.totalPoints}
+          <div className="h-full flex-shrink-0 flex items-center justify-center text-[19px] text-white text-center border-l border-white/20 overflow-hidden" style={{ width: cols.pts.width }}>
+            <span key={team.totalPoints} className="lrx-tick">{team.totalPoints}</span>
           </div>
 
           {/* Health Bars */}
-          <div className="h-full flex-1 min-w-0 flex items-center justify-start overflow-hidden ml-[10px]">
+          <div className="h-full flex-shrink-0 flex items-center justify-center overflow-hidden" style={{ width: cols.alive.width }}>
             {team.players.length === 0 ? (
               <div className="w-full text-center text-white text-[15px] font-bold font-[RELIDUX]">
                 MISS
               </div>
             ) : (
-              <div className="w-full h-full flex items-center justify-start gap-[2px]">
+              <div className="w-full h-full flex items-center justify-center" style={{ gap: HEALTH_BAR_GAP }}>
                 {team.players.map((player: Player) => (
                   <PlayerHealthBar
                     key={player._id}
@@ -364,14 +298,18 @@ const AnimatedTeamRowBase = ({
               </div>
             )}
           </div>
+
+          {/* Recall left (Rondo) — one bolt per player, same order as the bars */}
+          <RecallColumn players={team.players} height={baseHealthBar} dim={team.isAllDead} style={{ borderLeft: '1px solid rgba(255,255,255,0.2)' }} />
         </div>
 
-        {showOverlay && (
-          <EliminatedOverlay
-            key={overlayKey}
-            gradientStyle={gradientStyle}
+        {elim.show && (
+          <EliminatedWipe
+            key={elim.key}
+            background={String(gradientStyle.background)}
+            fontFamily={"'RELIDUX', sans-serif"}
             rowHeight={baseRowHeight}
-            onDone={handleOverlayDone}
+            onDone={elim.onDone}
           />
         )}
 
@@ -407,18 +345,13 @@ const AnimatedTeamList = ({
   matchId,
   recallEvents,
 }: AnimatedTeamListProps) => {
-  const [transitionReady, setTransitionReady] = useState(false);
-
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => setTransitionReady(true));
-    return () => cancelAnimationFrame(raf);
-  }, []);
+  const transitionReady = useTransitionReady();
 
   const containerHeight = teams.length * baseRowHeight;
 
   return (
     <div style={{ position: 'relative', height: `${containerHeight}px`, width: '100%' }}>
-      {teams.map((team, index) => (
+      {stableRows(teams).map(({ team, index }) => (
         <AnimatedTeamRow
           // Composite key: match switch → matchId changes → row remounts →
           // wasEliminatedRef / overlayKeyRef can't leak a stale ELIMINATED.
@@ -461,18 +394,19 @@ const LiveStats: React.FC<LiveStatsProps> = ({
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'liveUntilDead');
   // Shared per-player recall detection — isRondoMap-gated internally.
   const recallEvents = useRecallEvents(matchData, match);
+  // Recall left (Rondo): server recallsUsed per player, same as Theme2/8/9.
+  const recallInfo = useRecallsUsed(matchData, match, recallEvents);
+  const headCols = rowCols(recallInfo.on);
+  const panelW = headCols.total;
 
   // ── Layout constants ──────────────────────────
-  const { baseRowHeight, baseHealthBar, scaleY } = useMemo(() => {
-    const listTopOffset = 250;
-    const canvasHeight = 1080;
-    const availableHeight = Math.max(0, canvasHeight - listTopOffset);
-    const rowsCount = Math.max(1, sortedTeams.length);
-    const baseRowHeight = 50;
-    const baseHealthBar = 40;
-    const totalNeeded = rowsCount * baseRowHeight;
-    const scaleY = totalNeeded > 0 ? Math.min(1, availableHeight / totalNeeded) : 1;
-    return { baseRowHeight, baseHealthBar, scaleY };
+  // Whole-pixel rows sized so rows + legend + Smash bar always fit under
+  // the list top (260) — no scaleY squash, so text stays sharp (Theme8 fit).
+  const { baseRowHeight, baseHealthBar } = useMemo(() => {
+    const available = 1080 - 260 - 30 - 40 - 12;
+    const baseRowHeight = fitRowHeight(sortedTeams.length, available, 50, 30);
+    const baseHealthBar = Math.round(baseRowHeight * 0.8);
+    return { baseRowHeight, baseHealthBar };
   }, [sortedTeams.length]);
 
   // ── Gradient ──────────────────────────────────
@@ -494,31 +428,42 @@ const LiveStats: React.FC<LiveStatsProps> = ({
   }
 
   return (
+    <RecallLeftContext.Provider value={recallInfo}>
     <div className="w-[1920px] h-[1080px] flex justify-end relative  top-[0px]">
+      <LiveRowKeyframes />
       {/* ── Header ── */}
       <div
-        className="w-[480px] h-[0px] top-[70px] right-0 relative"
-        style={gradientStyle}
+        className="h-[0px] top-[70px] right-0 relative"
+        style={{ ...gradientStyle, width: panelW }}
       >
         <div
-          className="absolute top-[160px] right-0 w-[480px] h-[30px] text-[1.1rem] font-[RELIDUX]
+          className="absolute top-[160px] right-0 h-[30px] text-[1.1rem] font-[RELIDUX]
                      flex items-center justify-between px-4 font-bold text-black text-sm z-50"
           style={{
+            width: panelW,
             background: `white`,
             color: tournament.primaryColor,
           }}
         >
-          <span className="relative left-[0px] skew-x-[-10deg]">#</span>
-          <span className="relative left-[0px] skew-x-[-10deg]">TEAM</span>
-          <span className="relative left-[66px] skew-x-[-10deg]">KILLS</span>
-          <span className="relative left-[35px] skew-x-[-10deg]">PTS</span>
-          <span className="relative left-[-5px] skew-x-[-10deg]">ALIVE</span>
+          <span className="absolute skew-x-[-10deg]" style={{ left: headCols.rank.center, transform: 'translateX(-50%) skewX(-10deg)' }}>#</span>
+          <span className="absolute" style={{ left: headCols.tag.left + 12, transform: 'skewX(-10deg)' }}>TEAM</span>
+          {(['kills', 'pts', 'alive', 'recall'] as const).map((k) =>
+            headCols[k].width ? (
+              <span
+                key={k}
+                className="absolute"
+                style={{ left: headCols[k].center, transform: 'translateX(-50%) skewX(-10deg)', fontSize: k === 'recall' ? 12 : undefined }}
+              >
+                {k.toUpperCase()}
+              </span>
+            ) : null
+          )}
         </div>
       </div>
 
       {/* ── Animated team rows ── */}
-      <div className="absolute right-0 top-[260px] w-[480px]">
-        <div style={{ transform: `scaleY(${scaleY})`, transformOrigin: 'top right' }}>
+      <div className="absolute right-0 top-[260px]" style={{ width: panelW }}>
+        <div>
           <AnimatedTeamList
             teams={sortedTeams}
             gradientStyle={gradientStyle}
@@ -545,12 +490,18 @@ const LiveStats: React.FC<LiveStatsProps> = ({
               DEAD{' '}
               <span className="bg-[#282828] w-[15px] h-[15px] ml-[5px] border border-white" />
             </div>
+            {recallInfo.on && (
+              <div className="flex items-center ml-[20px]">
+                <RecallLegendKey size={15} />
+              </div>
+            )}
           </div>
           {/* Smash Point: shown only when set for this match (shared/components/SmashPointBar). */}
           <SmashPointBar match={match} tournament={tournament} height={38} />
         </div>
       </div>
     </div>
+    </RecallLeftContext.Provider>
   );
 };
 

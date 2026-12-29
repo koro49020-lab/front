@@ -1,4 +1,5 @@
 import React from 'react';
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -126,7 +127,7 @@ fill="url(#paint5_linear_2051_4)"
       {/* LOGO */}
       {tournament.torLogo && (
         <image
-          href={tournament.torLogo}
+          href={cdnImg(tournament.torLogo, 'torLogo')}
           x="815"
           y="210"
           width="118"

@@ -95,11 +95,66 @@ export interface StorageCluster {
   dataBytes?: number;
   indexBytes?: number;
   collections?: number;
+  /** Set by newer backends; older ones leave it out (see storageLevel). */
+  level?: StorageLevel;
 }
 export interface StorageReport {
   generatedAt: string;
   clusters: StorageCluster[];
+  /** Worst cluster level; absent on older backends (see worstStorageLevel). */
+  worstLevel?: StorageLevel;
 }
+
+export type StorageLevel = "ok" | "warn" | "critical";
+const LEVEL_RANK: Record<StorageLevel, number> = { ok: 0, warn: 1, critical: 2 };
+const isLevel = (v: unknown): v is StorageLevel => v === "ok" || v === "warn" || v === "critical";
+
+// Fallback thresholds when the backend doesn't send `level`: space >= 80% warn,
+// >= 90% critical; collections 450 / 490 of a 500 cap (scaled to other caps).
+const levelFromSpace = (c: StorageCluster): StorageLevel => {
+  const pct = c.percentUsed ?? 0;
+  return pct >= 90 ? "critical" : pct >= 80 ? "warn" : "ok";
+};
+const levelFromCollections = (c: StorageCluster): StorageLevel => {
+  const n = c.collections ?? 0;
+  const cap = c.collectionCap || 500;
+  return n >= cap * 0.98 ? "critical" : n >= cap * 0.9 ? "warn" : "ok";
+};
+
+/** Level of one cluster: the backend's when present, else computed locally. */
+export const storageLevel = (c: StorageCluster): StorageLevel => {
+  if (isLevel(c.level)) return c.level;
+  if (!c.connected) return "ok";
+  const a = levelFromSpace(c);
+  const b = levelFromCollections(c);
+  return LEVEL_RANK[a] >= LEVEL_RANK[b] ? a : b;
+};
+
+/** Is the collection cap (rather than space) what puts this cluster at its level? */
+const collectionsTrigger = (c: StorageCluster): boolean => {
+  const lvl = storageLevel(c);
+  if (lvl === "ok") return false;
+  return LEVEL_RANK[levelFromCollections(c)] >= LEVEL_RANK[lvl] && LEVEL_RANK[levelFromSpace(c)] < LEVEL_RANK[lvl];
+};
+
+export const worstStorageLevel = (r: StorageReport | null | undefined): StorageLevel => {
+  if (!r) return "ok";
+  if (isLevel(r.worstLevel)) return r.worstLevel;
+  return (r.clusters || []).reduce<StorageLevel>((w, c) => {
+    const l = storageLevel(c);
+    return LEVEL_RANK[l] > LEVEL_RANK[w] ? l : w;
+  }, "ok");
+};
+
+/** One-line warning for a cluster at warn/critical, e.g. "Main database 86% full — …". */
+export const storageWarningText = (c: StorageCluster): string => {
+  const name = c.label || c.key;
+  const pct = Math.round(c.percentUsed ?? 0);
+  const advice = "clean up old data or plan a move";
+  if (collectionsTrigger(c)) return `${name}: ${c.collections ?? 0} / ${c.collectionCap} collections — ${advice}`;
+  const coll = levelFromCollections(c) !== "ok" ? ` (${c.collections ?? 0} / ${c.collectionCap} collections)` : "";
+  return `${name} ${pct}% full${coll} — ${advice}`;
+};
 
 interface AdminDataValue {
   loading: boolean;

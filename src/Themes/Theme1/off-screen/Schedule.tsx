@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { siteImg } from '../../shared/cdnImage';
 // NOTE: api import removed along with the REST fallback branch — the
 // tournament round/matches selection screen only reaches this view via
 // PublicThemeRenderer, which always supplies matches + matchDatas as props.
@@ -58,13 +59,13 @@ interface ScheduleProps {
 const getMapImage = (mapName?: string) => {
   switch (mapName?.toLowerCase()) {
     case "erangel":
-      return "/schedulePic/erag.avif";
+      return siteImg("/schedulePic/erag.avif");
     case "miramar":
-      return "/schedulePic/miramar.avif";
+      return siteImg("/schedulePic/miramar.avif");
     case "sanhok":
-      return "/schedulePic/sanhok.jpg";
+      return siteImg("/schedulePic/sanhok.jpg");
     case "rondo":
-      return "/schedulePic/rondo1.avif";
+      return siteImg("/schedulePic/rondo1.avif");
     case "bermuda":
       return "https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761360885/bermuda_axt2w0.jpg";
     case "alpine":

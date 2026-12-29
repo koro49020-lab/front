@@ -20,7 +20,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { useParams } from 'react-router-dom';
 import FlagPicker from '../components/FlagPicker';
 import api from '../login/api.tsx';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload.tsx';
+import { uploadToCloudinary, UPLOAD_PRESETS } from '../utils/cloudinaryUpload.tsx';
 import type { ImageKind } from '../utils/imagePrep';
 
 const ImageStudio = lazy(() => import('../dashboard/imageStudio/ImageStudio'));
@@ -29,7 +29,7 @@ const ImageStudio = lazy(() => import('../dashboard/imageStudio/ImageStudio'));
 type Slot = { kind: 'logo' } | { kind: 'flag' } | { kind: 'photo'; i: number } | { kind: 'pose'; i: number };
 
 /** ref = the roster row's id (an existing player), so a changed game ID is still the same player. origName/origId = as they were. */
-interface PlayerRow { ref?: string; playerName: string; playerId: string; photo: string; photos: string[]; locked: boolean; origName?: string; origId?: string }
+interface PlayerRow { ref?: string; playerName: string; playerId: string; playerIdHint?: string; photo: string; photos: string[]; locked: boolean; origName?: string; origId?: string }
 interface PublicTeam { teamFullName: string; teamTag: string; logo: string; teamFlag: string; players: Omit<PlayerRow, 'locked' | 'origName' | 'origId'>[] }
 interface Hit { id: string; teamFullName: string; teamTag: string; logo: string; teamFlag: string; players: string[]; matchedBy: string[]; score: number; logoMatch?: boolean }
 
@@ -291,10 +291,10 @@ const TeamUpdate: React.FC = () => {
 
   // The studio's finished picture: uploaded, then put where it was picked for.
   const uploadFinished = useCallback(async (slot: Slot, blob: Blob, filename: string) => {
-    if (slot.kind === 'logo') setLogo(await uploadToCloudinary(blob, 'teams/logos', 'team_logo', filename));
-    else if (slot.kind === 'flag') setFlag(await uploadToCloudinary(blob, 'teams/flags', 'team_flag', filename));
+    if (slot.kind === 'logo') setLogo(await uploadToCloudinary(blob, 'teams/logos', UPLOAD_PRESETS.logo, filename));
+    else if (slot.kind === 'flag') setFlag(await uploadToCloudinary(blob, 'teams/flags', UPLOAD_PRESETS.flag, filename));
     else {
-      const url = await uploadToCloudinary(blob, 'players/photos', 'player_photo', filename);
+      const url = await uploadToCloudinary(blob, 'players/photos', UPLOAD_PRESETS.photo, filename);
       if (slot.kind === 'photo') setPlayer(slot.i, { photo: url });
       else setPlayer(slot.i, p => ({ photos: [...p.photos.filter(u => u !== url), url].slice(0, 8) }));
     }
@@ -463,7 +463,7 @@ const TeamUpdate: React.FC = () => {
         {players.map((p, i) => (
           <div className={`tu-player${p.locked ? '' : ' new'}`} key={i}>
             <input className="tu-input" value={p.playerName} placeholder={p.locked ? 'Player name' : 'New player name'} maxLength={60} onChange={e => setPlayer(i, { playerName: e.target.value })} />
-            <input className={`tu-input${p.locked && (p.playerId || '') !== (p.origId || '') ? ' changed' : ''}`} value={p.playerId} placeholder="Game ID (optional)"
+            <input className={`tu-input${p.locked && (p.playerId || '') !== (p.origId || '') ? ' changed' : ''}`} value={p.playerId} placeholder={p.playerIdHint ? `Game ID ${p.playerIdHint} (type to change)` : 'Game ID (optional)'}
               title={p.locked ? 'Correct the game ID if it is wrong; the organiser sees the old and new ID' : ''}
               onChange={e => setPlayer(i, { playerId: e.target.value.replace(/\D/g, '') })} />
             {p.locked && (p.playerName.trim() !== (p.origName || '') || (p.playerId || '') !== (p.origId || '')) && (

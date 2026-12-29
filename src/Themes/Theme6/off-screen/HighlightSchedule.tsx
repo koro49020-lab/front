@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogo, TeamLogoSvg } from '../../shared/components/TeamLogo';
 import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, FloatingScheduleControls } from '../../shared/scheduleBox';
+import { siteImg } from '../../shared/cdnImage';
 
 // The list's natural spot on the canvas (where the offset classes on each
 // item put the first one) — a typed W×H box starts here.
@@ -72,13 +73,13 @@ interface MatchItemProps {
 const getMapImage = (mapName?: string) => {
   switch (mapName?.toLowerCase()) {
     case "erangel":
-      return "/theme4assets/eragnel.png";
+      return siteImg("/theme4assets/eragnel.png");
     case "miramar":
-      return "/theme4assets/mirmar.png";
+      return siteImg("/theme4assets/mirmar.png");
     case "sanhok":
-      return "/theme4assets/sanhok.png";
+      return siteImg("/theme4assets/sanhok.png");
     case "rondo":
-      return "/theme4assets/rondo.png";
+      return siteImg("/theme4assets/rondo.png");
     case "bermuda":
       return "https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761360885/bermuda_axt2w0.jpg";
     case "alpine":

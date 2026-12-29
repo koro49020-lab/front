@@ -13,6 +13,7 @@
 // behind it), weave in and out of the wing edges, wreath the medallion and
 // hold up the plaque. Every colour derives from primaryColor / secondaryColor.
 import React, { useId, useMemo } from "react";
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -585,7 +586,7 @@ export default function Lower({ tournament, round, match, totalMatches = 0 }: Lo
           {/* logo in the heart of the tree */}
           <div className="flex items-center justify-center fl-medal" style={{ position: "absolute", left: CX - 58, top: CY - 58, width: 116, height: 116 }}>
             {tournament.torLogo && (
-              <img src={tournament.torLogo} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", filter: "drop-shadow(0 4px 8px rgba(0,0,0,.7))" }} />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", filter: "drop-shadow(0 4px 8px rgba(0,0,0,.7))" }} />
             )}
           </div>
 

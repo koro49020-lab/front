@@ -17,8 +17,8 @@ import type { EngineEvent } from '../../overlayClient/engineTypes.ts';
 import { isSafePath } from '../schema/layoutSchema.js';
 import { DRAG_FIELD } from './Canvas.tsx';
 import { COMMON_DATA } from './DataPicker.tsx';
-import { bindablePropsFor } from './Inspector.tsx';
-import { scopeForElement } from './scope.ts';
+import { bindablePropsFor } from './data/bindingFields.tsx';
+import { createScopeResolver } from './data/scopeCache.ts';
 import { flatten } from './tree.ts';
 import { Btn, cx } from './ui.tsx';
 
@@ -68,10 +68,12 @@ export interface Connection {
 /** Every data connection in the design with how it resolves on the current data. */
 export function listConnections(doc: LayoutDocument, state: DataState | null, lastEvents: Partial<Record<string, EngineEvent>>, feed: FeedState | null): Connection[] {
   const out: Connection[] = [];
+  // One root scope and one first-row scope per list, shared by every layer (perf P2).
+  const scopeOf = createScopeResolver(doc, state, lastEvents, feed);
   for (const { el } of flatten(doc.elements)) {
     const bindings = bindingsOf(el);
     if (!bindings.length) continue;
-    const scope = scopeForElement(doc, el.id, state, lastEvents, feed);
+    const scope = scopeOf(el.id);
     for (const { prop, ref } of bindings) {
       const found = resolvePathDetailed(scope, ref.path);
       const problem = found.found ? bindingProblem(prop, found.value, ref) : null;
@@ -103,6 +105,7 @@ export const DataPanel = memo(function DataPanel(props: DataPanelProps) {
 
   const fields = useMemo(() => listFields(scope), [scope]);
   const shown = useMemo(() => searchFields(fields, query), [fields, query]);
+  const fieldByPath = useMemo(() => new Map(fields.map((f) => [f.path, f])), [fields]);
   const connections = useMemo(() => listConnections(doc, props.state, props.lastEvents, props.feed), [doc, props.state, props.lastEvents, props.feed]);
   const bad = connections.filter((c) => c.status !== 'ok').length;
   const candidates = selected ? bindablePropsFor(selected.type) : [];
@@ -208,7 +211,7 @@ export const DataPanel = memo(function DataPanel(props: DataPanelProps) {
                 {COMMON_DATA.map((c) => {
                   const r = resolvePathDetailed(scope, c.path);
                   if (!r.found) return null; // only what the current data really has
-                  const f = fields.find((x) => x.path === c.path);
+                  const f = fieldByPath.get(c.path);
                   return (
                     <button
                       key={c.path}

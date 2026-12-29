@@ -114,10 +114,22 @@ function subscribe(notify: () => void) {
   return () => { subscribers.delete(notify); };
 }
 
+// ── Page counts ──────────────────────────────────────────────────────────
+// Every mounted ranking reports how many pages it cut its teams into, so the
+// Info link's rotation (dashboard/overlayInfo.ts) can stay on a ranking until
+// its last page has been shown.
+const pageListeners = new Set<(view: RankingView, pages: number) => void>();
+export function onRankingPages(fn: (view: RankingView, pages: number) => void): () => void {
+  pageListeners.add(fn);
+  return () => { pageListeners.delete(fn); };
+}
+
 /** The zero-based page to show: the timer's, or the one held from DisplayHud. */
 export function useRankingPager(view: RankingView, totalPages: number, intervalMs: number): number {
   const pages = Math.max(1, totalPages);
   const { auto, held } = useSyncExternalStore(subscribe, () => state[view]);
+
+  useEffect(() => { pageListeners.forEach(fn => fn(view, pages)); }, [view, pages]);
 
   useEffect(() => {
     if (held !== null || pages <= 1) return;

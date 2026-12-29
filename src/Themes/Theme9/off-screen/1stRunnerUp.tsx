@@ -678,7 +678,7 @@ const ChampPhoto: React.FC<{ p: Player; left: number; h: number; z: number; at: 
       }}
     >
       <img
-        src={playerPhoto(p.picUrl) || DEF_PLAYER}
+        src={playerPhoto(p.picUrl, 'photoLarge') || DEF_PLAYER}
         alt={p.playerName}
         style={{
           width: '100%',

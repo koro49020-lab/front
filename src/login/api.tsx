@@ -3,7 +3,7 @@ import axios from "axios";
 export const DEFAULT_BACKEND ="https://super-zeta-beta-back-exxx.onrender.com";
 // Keep in sync with desktop-app/relay/server.cjs RELAY_PORT and
 // src-tauri/src/overlay_relay.rs RELAY_PORT.
-const DEFAULT_RELAY_ORIGIN = "http://127.0.0.1:8787";
+const DEFAULT_RELAY_ORIGIN = "http://127.0.0.1:8788";
 
 // An explicit `?relay=<origin>` on the page URL — dev, or a non-standard relay
 // port. Overrides the route-based default below. http://127.0.0.1 is a

@@ -6,6 +6,7 @@ import {
 } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 /* THEME8 "WHITE LABEL" — Overall Standings, ONE PAGE (no pager).
    Data preserved: computeRankedStandings(matchDatas), or the overallData
@@ -365,7 +366,7 @@ const Header: React.FC<{ tournament: Tournament; round?: Round | null; primary: 
         }}
       >
         <div style={{ width: HEAD_H, background: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
-          <img src={tournament.torLogo || '/def_logo.png'} alt="" style={{ width: 68, height: 68, maxWidth: 'none', objectFit: 'contain', display: 'block', ...pop(text, 0) }} />
+          <img src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'} alt="" style={{ width: 68, height: 68, maxWidth: 'none', objectFit: 'contain', display: 'block', ...pop(text, 0) }} />
         </div>
         <div style={{ width: 8, background: secondary, flex: 'none' }} />
         <div

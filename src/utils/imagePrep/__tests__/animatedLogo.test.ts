@@ -6,6 +6,7 @@ import {
   TRANSITION_STEPS,
   type LogoTransition,
 } from '../animatedLogo';
+import { LOGO_EFFECTS } from '../../../Themes/shared/logoEffects';
 
 const SIZE = 8;
 
@@ -94,7 +95,14 @@ describe('transitionFrames', () => {
     expect(transitionFrames(RED, BLUE, SIZE, 'none')).toEqual([]);
   });
 
-  it.each<LogoTransition>(['zoom', 'fade', 'slide', 'flip'])('%s gives the in-between frames, from the old logo to the new', (style) => {
+  const ANIMATED = LOGO_EFFECTS.map((e) => e.id).filter((id) => id !== 'none') as LogoTransition[];
+
+  it('offers the original five plus at least ten more', () => {
+    expect(ANIMATED.length).toBeGreaterThanOrEqual(14);
+    expect(ANIMATED).toEqual(expect.arrayContaining(['zoom', 'fade', 'slide', 'flip']));
+  });
+
+  it.each<LogoTransition>(ANIMATED)('%s gives the in-between frames, from the old logo to the new', (style) => {
     const frames = transitionFrames(RED, BLUE, SIZE, style);
     expect(frames).toHaveLength(TRANSITION_STEPS);
     frames.forEach((f) => expect(f).toHaveLength(SIZE * SIZE * 4));
@@ -102,6 +110,13 @@ describe('transitionFrames', () => {
     const last = frames[frames.length - 1];
     expect(count(first, 255, 0, 0)).toBeGreaterThan(count(first, 0, 0, 255));
     expect(count(last, 0, 0, 255)).toBeGreaterThan(count(last, 255, 0, 0));
+  });
+
+  it.each<LogoTransition>(['wipe', 'wipeDown', 'iris'])('%s reveals the new logo a bit more each frame', (style) => {
+    const n = 32;
+    const fill = (r: number, g: number, b: number) => { const px = new Uint8ClampedArray(n * n * 4); for (let i = 0; i < n * n; i++) px.set([r, g, b, 255], i * 4); return px; };
+    const blues = transitionFrames(fill(255, 0, 0), fill(0, 0, 255), n, style, 6).map((f) => count(f, 0, 0, 255));
+    expect(blues[0]).toBeLessThan(blues[blues.length - 1]);
   });
 
   it('zoom shrinks the old logo away before the new one grows in', () => {

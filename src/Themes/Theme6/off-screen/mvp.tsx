@@ -313,7 +313,7 @@ const Mvp: React.FC<MatchFragrsProps> = ({ tournament, round, matchData }) => {
           {/* MVP Image */}
           <div className='absolute left-[-100px] top-[280px] w-[850px] h-[800px] z-0'>
             <img
-              src={playerPhoto(topPlayer.picUrl) || "/def_char.avif"}
+              src={playerPhoto(topPlayer.picUrl, 'photoLarge') || "/def_char.avif"}
               alt={topPlayer.playerName || "Player"}
               className='w-full h-full object-contain'
             />

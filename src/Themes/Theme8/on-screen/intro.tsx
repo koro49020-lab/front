@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { cdnImg } from '../../shared/cdnImage';
 
 // THEME8 "WHITE LABEL" Intro — a centred TITLE CARD (deliberately unlike the
 // lower-third strip). Same palette, cuts and motion as the other theme8 overlays.
@@ -252,7 +253,7 @@ const TitleCard: React.FC<{
       >
         <div className="in8-logo" style={{ width: 120, height: 104, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <img
-            src={tournament.torLogo || '/def_logo.png'}
+            src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'}
             alt=""
             style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }}
             onError={(e) => {
@@ -379,7 +380,7 @@ const Intro: React.FC<IntroProps> = ({ tournament, round, match }) => {
             {o1 && (
               <img
                 className="in8-tlogo"
-                src={tournament.torLogo || '/def_logo.png'}
+                src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'}
                 alt=""
                 style={{ maxHeight: 220, maxWidth: 420, objectFit: 'contain', display: 'block' }}
                 onError={(e) => {

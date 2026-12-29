@@ -20,8 +20,10 @@ import { PLACEHOLDER_STYLE, renderThemeView } from './themeViews.tsx';
 import TeamSlotsObserver from '../Themes/shared/components/TeamSlotsObserver.tsx';
 import { useRankingReplay } from '../Themes/shared/hooks/rankingPager.ts';
 import { isOnAirView, useRelayOverlayHidden } from './overlayHidden.ts';
-import { INFO_LINK_VIEW, useOverlayInfo } from './overlayInfo.ts';
+import { INFO_LINK_VIEW, INFO_STAGE_H, INFO_STAGE_W, cleanBackground, enableInfoPageLearning, layoutCrop, layoutSy, useOverlayInfo, type InfoLayout } from './overlayInfo.ts';
+import SceneBackground from './SceneBackground.tsx';
 import { useShowState } from './showState.ts';
+import { STUDIO_LINK_VIEW, useStudioItem } from './studioState.ts';
 import InfoControlStrip from './InfoControlStrip.tsx';
 import { loadPlayerPhotos, reshufflePlayerPhotos, usePlayerPhotosVersion } from '../Themes/shared/playerPhoto.ts';
 
@@ -64,13 +66,20 @@ const PublicThemeRenderer: React.FC = () => {
   // refetches for it and the old frame stays up until the new data is in hand.
   const urlView = searchParams.get('view') || 'Lower';
   const infoLink = urlView === INFO_LINK_VIEW;
+  if (infoLink) enableInfoPageLearning();
   const overlayInfo = useOverlayInfo();
   // While a match is played (desktop app, local relay: showState.ts) an Info
   // link is a plain black frame: no theme mounted, no engine, no data.
   const { showState } = useShowState();
-  const gameBlack = infoLink && !!showState?.inGame && showState.blackInfo !== false;
-  const view = infoLink ? (overlayInfo.view || 'OverAllData') : urlView;
-  const linkTheme = infoLink ? (overlayInfo.theme || searchParams.get('theme')) : searchParams.get('theme');
+  // A 3D Studio link (view=Studio): the page on the desktop app's 3D studio
+  // wall (studioState.ts). Its view and theme follow the studio's current item,
+  // pushed by the local relay; black during a game like the Info link.
+  const studioLink = urlView === STUDIO_LINK_VIEW;
+  const studio = useStudioItem(studioLink);
+  const gameBlack = (infoLink && !!showState?.inGame && showState.blackInfo !== false)
+    || (studioLink && !!showState?.inGame && studio.state?.blackInGame !== false);
+  const view = infoLink ? (overlayInfo.view || 'OverAllData') : studioLink ? (studio.item?.view || 'OverAllData') : urlView;
+  const linkTheme = infoLink ? (overlayInfo.theme || searchParams.get('theme')) : studioLink ? (studio.item?.theme || searchParams.get('theme')) : searchParams.get('theme');
   const requestedTheme = linkTheme || 'Theme1';
   // Observer panel (DisplayHud's Team Slots tile): not a theme view. Its link
   // carries view=LiveStats so the backend and relay send it exactly the
@@ -118,6 +127,50 @@ const PublicThemeRenderer: React.FC = () => {
   // The hide hotkey (Ctrl+Shift+F8 by default) in the desktop app fades this page out (through the local
   // relay), but only while it shows an On-air view.
   useRelayOverlayHidden(isOnAirView(displayedView));
+
+  // Info link placement on its 1920×1080 stage. It follows the view that is
+  // on screen, not the target: while the old view stays up waiting for the new
+  // one's data, it keeps the old placement, so nothing jumps early.
+  const [shownLayout, setShownLayout] = useState<InfoLayout>(overlayInfo.layout);
+  useEffect(() => {
+    if (displayedView === view && displayedTheme === theme) setShownLayout(overlayInfo.layout);
+  }, [displayedView, displayedTheme, view, theme, overlayInfo.layout]);
+  // The stage is drawn at 1920×1080 and fitted whole into the window (a
+  // 1920×1080 OBS source shows it 1:1), with no scroll bars: exactly the
+  // picture the Scene editor shows. The controller link (&controls=1) fits
+  // the width instead and scrolls down to the controls under the picture.
+  const controlsLink = infoLink && searchParams.get('controls') === '1';
+  // The Scene editor's live preview (controls=0): never a scroll bar inside it.
+  const editorPreview = !infoLink && searchParams.get('controls') === '0';
+  useEffect(() => {
+    if (!editorPreview && !studioLink) return undefined;
+    const html = document.documentElement.style.overflow;
+    const body = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => { document.documentElement.style.overflow = html; document.body.style.overflow = body; };
+  }, [editorPreview, studioLink]);
+  const fitZoom = () => (controlsLink
+    ? window.innerWidth / INFO_STAGE_W
+    : Math.min(window.innerWidth / INFO_STAGE_W, window.innerHeight / INFO_STAGE_H));
+  const [stageZoom, setStageZoom] = useState(() => (typeof window !== 'undefined' ? fitZoom() : 1));
+  useEffect(() => {
+    if (!infoLink) return undefined;
+    const onResize = () => setStageZoom(fitZoom());
+    window.addEventListener('resize', onResize);
+    onResize();
+    if (controlsLink) return () => window.removeEventListener('resize', onResize);
+    const html = document.documentElement.style.overflow;
+    const body = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('resize', onResize);
+      document.documentElement.style.overflow = html;
+      document.body.style.overflow = body;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [infoLink, controlsLink]);
 
   // Static shell (tournament / round / matches list) from localStorage, read
   // once per round (mount, or a SYNC OVERLAY redirect), so header/branding
@@ -257,7 +310,63 @@ const PublicThemeRenderer: React.FC = () => {
     );
   }
 
-  const showStrip = infoLink && searchParams.get('controls') !== '0';
+  // The result controller (Prev / Next / Pause) is only on the controller
+  // link (&controls=1, DisplayHud Info → Scene → "Open controller"): the
+  // plain Info link is the clean final picture, in OBS and in a browser.
+  const showStrip = controlsLink;
+  if (infoLink) {
+    const zoom = stageZoom > 0 ? stageZoom : 1;
+    // The tournament's background (Tournaments → edit → Overlay background);
+    // the older Info scene one only until DisplayHud has moved it over.
+    const bg = cleanBackground((tournament as { overlayBackground?: unknown } | null)?.overlayBackground) || overlayInfo.background;
+    // Centred in a window that is not 16:9 (a browser tab); 0 in OBS.
+    const left = controlsLink ? 0 : Math.max(0, (window.innerWidth - INFO_STAGE_W * zoom) / 2);
+    const top = controlsLink ? 0 : Math.max(0, (window.innerHeight - INFO_STAGE_H * zoom) / 2);
+    const crop = layoutCrop(shownLayout);
+    const sy = layoutSy(shownLayout);
+    return (
+      <div style={{
+        position: 'relative', width: '100%', height: controlsLink ? INFO_STAGE_H * zoom + 400 : '100vh',
+        margin: 0, padding: 0, overflow: 'hidden',
+      }}
+      >
+        <div style={{
+          position: 'absolute', top, left, width: INFO_STAGE_W, height: INFO_STAGE_H, overflow: 'hidden',
+          transform: `scale(${zoom})`, transformOrigin: '0 0', background: gameBlack ? '#000' : undefined,
+        }}
+        >
+          {/* During a game: black, no background (a video would cost CPU/GPU in OBS for nothing). */}
+          {!gameBlack && bg && <SceneBackground background={bg} />}
+          {!gameBlack && (
+            // The part left after the crop, at x/y; the overlay is shifted
+            // inside it so the cut-off sides fall outside (overflow hidden).
+            <div style={{
+              position: 'absolute', left: shownLayout.x, top: shownLayout.y, overflow: 'hidden',
+              width: (1920 - crop.l - crop.r) * shownLayout.s, height: (1080 - crop.t - crop.b) * sy,
+            }}
+            >
+              <div style={{
+                position: 'absolute', top: 0, left: 0, width: 1920, height: 1080,
+                transform: `translate(${-crop.l * shownLayout.s}px, ${-crop.t * sy}px) scale(${shownLayout.s}, ${sy})`, transformOrigin: '0 0',
+              }}
+              >
+                {renderView()}
+              </div>
+            </div>
+          )}
+        </div>
+        <InfoControlStrip enabled={showStrip} top={INFO_STAGE_H * zoom} />
+      </div>
+    );
+  }
+  // The studio wall is exactly one 1920×1080 picture: no strip, no scroll bars.
+  if (studioLink) {
+    return (
+      <div style={{ position: 'relative', width: 1920, height: 1080, margin: 0, padding: 0, overflow: 'hidden', background: gameBlack ? '#000' : undefined }}>
+        {!gameBlack && renderView()}
+      </div>
+    );
+  }
   return (
     <div style={{ width: '1920px', height: '1400px', top: 0, left: 0, margin: 0, padding: 0, overflow: 'hidden' }}>
       {gameBlack

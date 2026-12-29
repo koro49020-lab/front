@@ -8,7 +8,7 @@ A non-modal setup guide for the signed-in dashboard.
 | `OnboardingHelper.tsx` | The panel / resume chip. Mounted once in `App.js` (lazy), only on dashboard routes (`routes.ts`). |
 | `HelperNavButton.tsx` | **HELPER** in both nav bars (`dashboard/Navbar.tsx`, the TopNav in `dashboard/page.tsx`). Opens the guide, or minimizes it when open. |
 | `onboardingStore.ts` | State, persistence, the `scoresync:helper` window event the nav button fires. |
-| `diagnostics.ts` | Live checks: API-enabled round (`GET /user/rounds`), desktop relay (`probeRelay`, 127.0.0.1:8787). |
+| `diagnostics.ts` | Live checks: API-enabled round (`GET /user/rounds`), desktop relay (`probeRelay`, 127.0.0.1:8788). |
 
 ## Behaviour
 

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 // NOTE: no own fetch – PublicThemeRenderer passes overallData / matchDatas down.
 
 interface Tournament {
@@ -266,7 +267,7 @@ const EventMvp: React.FC<EventMvpProps> = ({ tournament, round, matchDatas = [] 
         transition={{ delay: 0.35, duration: 0.8, ease }}
       >
         <img
-          src={playerPhoto(mvp.picUrl)?.trim() || DEFAULT_CHAR}
+          src={playerPhoto(mvp.picUrl, 'photoLarge')?.trim() || DEFAULT_CHAR}
           onError={onPicError}
           alt=""
           className="object-contain object-bottom w-full h-full"
@@ -316,7 +317,7 @@ const EventMvp: React.FC<EventMvpProps> = ({ tournament, round, matchDatas = [] 
             style={{ background: themeGrad, clipPath: CUT_BOLT }}
           >
             {tournament.torLogo ? (
-              <img src={tournament.torLogo} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
             ) : (
               <Crown size={70} color="#fff" />
             )}

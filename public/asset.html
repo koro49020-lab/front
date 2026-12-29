@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ScoreSync asset</title>
+<!--
+  DisplayHud "Assets" browser link for OBS (front/src/dashboard/hudAssets.ts).
+  asset.html#u=<image or video url>&fit=contain|cover|native
+  Transparent page, the asset fills the browser source (1920x1080 in OBS).
+  A video (Cloudinary video/upload) plays muted and looped, as stored: it was
+  compressed in the browser before upload (src/dashboard/videoCompress.ts).
+  No app code and no backend call: the file comes straight from Cloudinary.
+-->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  .m { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
+  .m.cover { object-fit: cover; }
+  .m.native { width: auto; height: auto; max-width: none; inset: 50% auto auto 50%; transform: translate(-50%, -50%); }
+</style>
+</head>
+<body>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
+    var u = p.get('u') || '';
+    // Only Cloudinary delivery URLs (main or second HUD-asset account).
+    var m = /^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/(image|video)\/upload\//.exec(u);
+    if (!m) return;
+    var video = m[1] === 'video';
+    var el = document.createElement(video ? 'video' : 'img');
+    el.className = 'm';
+    var fit = p.get('fit');
+    if (fit === 'cover' || fit === 'native') el.className += ' ' + fit;
+    if (video) { el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.preload = 'auto'; }
+    else el.decoding = 'async';
+    document.body.appendChild(el);
+    // Retry a failed load with exponential backoff: 5s, 10s, 20s ... capped at
+    // 5 min, back to 5s after a success (keeps CDN requests low if the file
+    // is gone for good).
+    var delay = 5000;
+    var shown = function () { el.style.display = 'block'; delay = 5000; };
+    if (video) el.onloadeddata = shown; else el.onload = shown;
+    el.onerror = function () {
+      var wait = delay;
+      delay = Math.min(delay * 2, 300000);
+      setTimeout(function () { el.src = u + (u.indexOf('?') < 0 ? '?' : '&') + 'r=' + Date.now(); }, wait);
+    };
+    el.src = u;
+  })();
+</script>
+</body>
+</html>

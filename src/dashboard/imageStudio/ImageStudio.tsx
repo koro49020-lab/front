@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FaTimes, FaSpinner, FaUndo, FaRedo, FaPlus, FaCheck, FaExclamationTriangle } from 'react-icons/fa';
 import {
   AI_QUALITY_LABEL, METHOD_LABEL, OUTPUT_SIZE, autoMethod, computeMask, defaultColorSettings,
-  describeBgRemovalError, isModelCached, loadImage, renderOutput, NO_ADJUST, isNoAdjust,
+  describeBgRemovalError, isModelCached, capOriginal, blobExtension, loadImage, renderOutput, NO_ADJUST, isNoAdjust,
   type AiQuality, type ColorAdjust, type BgMethod, type ColorSettings, type ImageKind, type Mask, type RGB, type WorkingImage,
 } from '../../utils/imagePrep';
 import MaskEditor, { type Crop, type Tool, type ViewMode } from './MaskEditor';
@@ -318,11 +318,14 @@ const ImageStudio: React.FC<{
           patch(id, { status: 'uploading', error: null });
           const k = kindOf(it.target);
           if (original || it.useOriginal) {
-            await uploadOne(it.target, k, it.file, it.file.name);
+            // Capped to 768 px; uploadToCloudinary then sizes it per kind (lossy WebP).
+            const blob = await capOriginal(it.file);
+            await uploadOne(it.target, k, blob, blob === it.file ? it.file.name : `${baseName(it.file)}.${blobExtension(blob)}`);
           } else {
             const fresh = itemsRef.current.find(x => x.id === id) ?? it;
             if (fresh.dirty || !resultsRef.current.has(id)) await render(fresh);
-            await uploadOne(it.target, k, resultsRef.current.get(id)!, `${baseName(it.file)}.png`);
+            const result = resultsRef.current.get(id)!;
+            await uploadOne(it.target, k, result, `${baseName(it.file)}.${blobExtension(result)}`);
           }
           patch(id, { status: 'done' });
         } catch (err: any) {

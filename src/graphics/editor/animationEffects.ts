@@ -1,4 +1,4 @@
-// The ready-made animations ("DO …") the Animate panel offers — 150 of them.
+// The ready-made animations ("DO …") the Animate panel offers — 180 of them.
 //
 // Every effect is a pure function (layer, options) -> keyframe tracks. They
 // are written with RELATIVE properties (dx / dy / scale / wipe…) wherever
@@ -351,6 +351,23 @@ export const EFFECTS: Record<string, EffectDef> = Object.fromEntries(EFFECT_LIST
 export const EFFECT_GROUP_LABEL: Record<EffectGroup, string> = {
   in: 'Appear', out: 'Disappear', popup: 'Show, then hide', attention: 'Get attention', state: 'Change its look', loop: 'Keep moving',
 };
+
+/** Gallery tab order. */
+export const EFFECT_CATEGORIES: EffectGroup[] = ['in', 'out', 'popup', 'attention', 'state', 'loop'];
+
+/**
+ * Simple mode's short list (~20). Every trigger's default effect and every
+ * one-click suggestion is in it, so Simple never starts a rule on a hidden effect.
+ */
+export const CURATED_EFFECTS: string[] = [
+  'fadeIn', 'slideInLeft', 'slideInUp', 'popIn', 'wipeInLeft',
+  'fadeOut', 'slideOutLeft',
+  'popInOut', 'slideInOutLeft', 'themeSweep',
+  'pop', 'pulse', 'shake', 'glow', 'flash',
+  'greyOut', 'dim', 'alertPulse', 'tintPulse', 'deadSwipe',
+  'pulseLoop', 'floatLoop',
+];
+export const CURATED_SET: ReadonlySet<string> = new Set(CURATED_EFFECTS);
 
 /** The exit that mirrors an entrance (slideInLeft -> slideOutLeft), for a one-click lifecycle. */
 export function matchingExit(inEffect: string): string {

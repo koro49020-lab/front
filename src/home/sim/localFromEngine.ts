@@ -41,6 +41,6 @@ export function localFromEngine(state: any, tick: number): LocalState | null {
     observedUid: firstAlive?.uId ?? null,
     globalInfo: ZONE,
     // 60 s holding, then 60 s closing, on repeat.
-    circle: { CircleIndex: '2', CircleStatus: phase < 60 ? '0' : '2', Counter: String(phase % 60), MaxTime: '60', GameTime: String(tick) },
+    circle: { CircleIndex: '3', CircleStatus: phase < 60 ? '0' : '2', Counter: String(phase % 60), MaxTime: '60', GameTime: String(tick) },
   });
 }

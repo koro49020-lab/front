@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useState, useId, createContext,
 import { buildFraggerPool, pickLeader } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // matchData / matchDatas as props. The per-category leaderboard is the
 // shared buildFraggerPool + pickLeader — unchanged.
@@ -874,7 +875,7 @@ const TitlePanelBody: React.FC<{ run: number; context: string; torLogo?: string;
               }}
             >
               {torLogo ? (
-                <img src={torLogo} alt="" style={{ maxWidth: 300, maxHeight: 260, objectFit: 'contain', filter: 'drop-shadow(0 6px 12px rgba(0,0,0,.6))', transform: s1 ? 'scale(1)' : 'scale(.6)', opacity: s1 ? 1 : 0, transition: `transform 520ms cubic-bezier(.34,1.56,.64,1) ${STEP_MS * 0.5}ms, opacity 250ms linear ${STEP_MS * 0.5}ms` }} />
+                <img src={cdnImg(torLogo, 'torLogo')} alt="" style={{ maxWidth: 300, maxHeight: 260, objectFit: 'contain', filter: 'drop-shadow(0 6px 12px rgba(0,0,0,.6))', transform: s1 ? 'scale(1)' : 'scale(.6)', opacity: s1 ? 1 : 0, transition: `transform 520ms cubic-bezier(.34,1.56,.64,1) ${STEP_MS * 0.5}ms, opacity 250ms linear ${STEP_MS * 0.5}ms` }} />
               ) : (
                 <svg width={180} height={110} viewBox="0 -12 40 24" aria-hidden>
                   <path d={LEAF} fill={pal.label} />

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, ScheduleSizeInputs } from '../../shared/scheduleBox';
+import { siteImg } from '../../shared/cdnImage';
 
 // THEME8 "WHITE LABEL" — Highlight Schedule (corner widget, 1920×1080, ≤ 6 matches).
 // Made for the highlights screen: no heading, compact cards in the LEFT CORNER.
@@ -87,13 +88,13 @@ interface ScheduleProps {
 const getMapImage = (mapName?: string) => {
   switch (mapName?.toLowerCase()) {
     case 'erangel':
-      return '/theme4assets/eragnel.png';
+      return siteImg('/theme4assets/eragnel.png');
     case 'miramar':
-      return '/theme4assets/mirmar.png';
+      return siteImg('/theme4assets/mirmar.png');
     case 'sanhok':
-      return '/theme4assets/sanhok.png';
+      return siteImg('/theme4assets/sanhok.png');
     case 'rondo':
-      return '/theme4assets/rondo.png';
+      return siteImg('/theme4assets/rondo.png');
     case 'bermuda':
       return 'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761360885/bermuda_axt2w0.jpg';
     case 'alpine':

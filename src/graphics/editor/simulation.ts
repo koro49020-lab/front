@@ -226,6 +226,47 @@ export const SIM_MILESTONES: Array<{ id: SimMilestone; label: string }> = [
   { id: 'damage', label: 'Damage 500' },
 ];
 
+/** Every milestone the sim can fire, Kill stolen included (it reaches the built-in themes' Dom cards only). */
+export const SIM_MILESTONES_ALL: Array<{ id: SimMilestone; label: string }> = [...SIM_MILESTONES, { id: 'killSteal', label: 'Kill stolen (theme Dom cards)' }];
+
+export interface SimFireItem { id: string; label: string; hint?: string; run(c: SimulationControls): void }
+
+/**
+ * The Test bar's "More" menu: every control, grouped in plain words. Each item is
+ * one call on SimulationControls (no new behaviour); `id`s are stable test hooks.
+ */
+export const SIM_FIRE_GROUPS: Array<{ label: string; items: SimFireItem[] }> = [
+  { label: 'Players', items: [
+    { id: 'revive', label: 'Revive', hint: 'Pick a knocked player back up', run: (c) => c.revive() },
+    { id: 'heal', label: 'Heal everyone', hint: 'Everyone still in the match back to full health', run: (c) => c.heal() },
+    { id: 'hp30', label: 'HP 30%', run: (c) => c.setHealth(30) },
+    { id: 'hp100', label: 'HP 100%', run: (c) => c.setHealth(100) },
+  ] },
+  { label: 'Fights', items: [
+    { id: 'firing', label: 'Firing on', hint: 'One more team starts firing (stays on until Stop firing)', run: (c) => c.setFiring(true) },
+    { id: 'pulseFiring', label: 'Firing for 3 s', hint: 'Firing that stops by itself, the way the live feed flickers it', run: (c) => c.pulseFiring(3000) },
+    { id: 'stopFiring', label: 'Stop firing', run: (c) => c.setFiring(false) },
+    { id: 'zoneOut', label: 'Zone out', hint: 'One team goes outside the safe zone', run: (c) => c.setOutsideZone(true) },
+    { id: 'zoneIn', label: 'Zone in', hint: 'Everyone back inside the zone', run: (c) => c.setOutsideZone(false) },
+  ] },
+  { label: 'Match', items: [
+    { id: 'matchStart', label: 'Match start', run: (c) => c.matchStart() },
+    { id: 'matchEnd', label: 'Match end', run: (c) => c.matchEnd() },
+    { id: 'shuffle', label: 'Shuffle ranks', hint: 'Change points / rank order', run: (c) => c.rankShuffle() },
+    { id: 'teamsLeft4', label: '4 teams left', run: (c) => c.setAliveTeams(4) },
+    { id: 'teamsLeft2', label: '2 teams left', run: (c) => c.setAliveTeams(2) },
+  ] },
+  { label: 'Milestones', items: SIM_MILESTONES_ALL.map((m) => ({ id: `ms-${m.id}`, label: m.label, run: (c: SimulationControls) => c.milestone(m.id) })) },
+];
+
+/** The four most used events: buttons on the Test bar itself. */
+export const SIM_QUICK_FIRE: SimFireItem[] = [
+  { id: 'kill', label: 'Kill', hint: 'Someone gets a kill (the victim is knocked, then dies)', run: (c) => c.kill() },
+  { id: 'knock', label: 'Knock', hint: 'Knock one player down', run: (c) => c.knock() },
+  { id: 'eliminate', label: 'Eliminate', hint: 'A whole team is wiped', run: (c) => c.eliminate() },
+  { id: 'recall', label: 'Recall', hint: 'A dead player comes back (the sample match is on Rondo)', run: (c) => c.recall() },
+];
+
 export interface Simulation {
   transport: EngineTransport;
   controls: SimulationControls;

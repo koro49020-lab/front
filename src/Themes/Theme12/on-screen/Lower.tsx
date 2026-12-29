@@ -12,6 +12,7 @@
 import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { FONT_HEAD, WHITE, INK, palette, mix } from '../kit';
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament { _id?: string; tournamentName?: string; torLogo?: string; primaryColor?: string; secondaryColor?: string }
 interface Round { _id?: string; roundName?: string; day?: string }
@@ -38,7 +39,7 @@ const Lower: React.FC<LowerProps> = ({ tournament, round, match, totalMatches })
       <div style={{ position: 'absolute', left: 0, bottom: 34 }}>
         {tournament?.torLogo && (
           <motion.img
-            src={tournament.torLogo}
+            src={cdnImg(tournament.torLogo, 'torLogo')}
             alt=""
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}

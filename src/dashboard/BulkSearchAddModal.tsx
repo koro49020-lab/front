@@ -12,7 +12,7 @@ import React, { useCallback, useMemo, useRef, useState, type ChangeEvent } from 
 import Papa from 'papaparse';
 import { FaCheck, FaFlag, FaImage, FaPlus, FaSearch, FaTimes, FaUsers } from 'react-icons/fa';
 import api from '../login/api.tsx';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload.tsx';
+import { uploadToCloudinary, UPLOAD_PRESETS } from '../utils/cloudinaryUpload.tsx';
 import ImageStudio from './imageStudio/ImageStudio';
 import FlagPicker, { countryFlagUrl } from '../components/FlagPicker';
 import type { ImageKind } from '../utils/imagePrep';
@@ -313,8 +313,8 @@ const BulkSearchAddModal: React.FC<{ onClose: () => void; onChanged: (teamIds: s
     const row = rowsRef.current?.find(r => r.key === studio.key);
     if (!row?.team) return;
     const url = studio.kind === 'logo'
-      ? await uploadToCloudinary(blob, 'teams/logos', 'team_logo', filename)
-      : await uploadToCloudinary(blob, 'teams/flags', 'team_flag', filename);
+      ? await uploadToCloudinary(blob, 'teams/logos', UPLOAD_PRESETS.logo, filename)
+      : await uploadToCloudinary(blob, 'teams/flags', UPLOAD_PRESETS.flag, filename);
     await updateTeam(row, studio.kind === 'logo' ? { logo: url } : { teamFlag: url }, studio.kind);
   }, [studio, updateTeam]);
 

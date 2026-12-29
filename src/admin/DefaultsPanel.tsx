@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import adminApi from "./adminApi";
-import { uploadToCloudinary } from "../utils/cloudinaryUpload";
+import { uploadToCloudinary, UPLOAD_PRESETS } from "../utils/cloudinaryUpload";
 import { Button, Field, Banner, Spinner, Card, Eyebrow } from "./ui";
 
 // The images a team / player gets when it is created without one
@@ -17,9 +17,9 @@ interface ApplyResult {
 
 // Same Cloudinary folders / presets the Teams page uploads with.
 const ROWS: { key: DefaultKey; label: string; hint: string; folder: string; preset: string }[] = [
-  { key: "defaultTeamLogo", label: "Team logo", hint: "Used when a team has no logo", folder: "teams/logos", preset: "team_logo" },
-  { key: "defaultPlayerPhoto", label: "Player photo", hint: "Used when a player has no photo", folder: "players/photos", preset: "player_photo" },
-  { key: "defaultTeamFlag", label: "Team flag", hint: "Used when a team has no flag", folder: "teams/flags", preset: "team_flag" },
+  { key: "defaultTeamLogo", label: "Team logo", hint: "Used when a team has no logo", folder: "teams/logos", preset: UPLOAD_PRESETS.logo },
+  { key: "defaultPlayerPhoto", label: "Player photo", hint: "Used when a player has no photo", folder: "players/photos", preset: UPLOAD_PRESETS.photo },
+  { key: "defaultTeamFlag", label: "Team flag", hint: "Used when a team has no flag", folder: "teams/flags", preset: UPLOAD_PRESETS.flag },
 ];
 
 const errText = (err: any, fallback: string) => err?.response?.data?.message || err?.message || fallback;

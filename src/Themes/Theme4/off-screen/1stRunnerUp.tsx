@@ -159,7 +159,7 @@ const FirstRunnerUp: React.FC<FirstRunnerUpProps> = ({ tournament, round, overal
             transition={{ duration: 0.6 }}
           >
             <img
-              src={playerPhoto(player.picUrl) || '/def_char.png'}
+              src={playerPhoto(player.picUrl, 'photoLarge') || '/def_char.png'}
               alt={player.playerName}
               className="w-[620px] h-[420px] object-cover    top-[16px] "
             />

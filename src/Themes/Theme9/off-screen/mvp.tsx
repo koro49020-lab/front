@@ -1105,7 +1105,7 @@ const Mvp: React.FC<MatchFragrsProps> = ({ tournament, round, matchData, weaponD
               }}
             >
               <img
-                src={playerPhoto(topPlayer.picUrl) || '/def_char.avif'}
+                src={playerPhoto(topPlayer.picUrl, 'photoLarge') || '/def_char.avif'}
                 alt={topPlayer.playerName || 'Player'}
                 style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', objectPosition: 'bottom center' }}
                 onError={(e) => {

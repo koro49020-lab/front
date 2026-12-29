@@ -6,6 +6,7 @@
 // see publicCache.ts — and passes `tournament`/`round`/`match`/
 // `totalMatches` down as props for the 'Lower' view.
 import React from "react";
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -52,7 +53,7 @@ export default function Lower({ tournament, round, match, totalMatches = 0 }: Lo
 <div className="bg-[#171717] w-[55%] h-[100%]">
 
   <div className=" -skew-x-[30deg] w-[340px] h-[160px] absolute top-[70px] left-[60px] ">
-    <img src={tournament.torLogo} alt=""  className=" w-[50%] h-[100%]"/>
+    <img src={cdnImg(tournament.torLogo, 'torLogo')} alt=""  className=" w-[50%] h-[100%]"/>
     
   </div>
  
@@ -80,7 +81,7 @@ export default function Lower({ tournament, round, match, totalMatches = 0 }: Lo
 
       {tournament.torLogo && (
         <img
-          src={tournament.torLogo}
+          src={cdnImg(tournament.torLogo, 'torLogo')}
           alt="Tournament Logo"
           style={{
             position: "absolute",

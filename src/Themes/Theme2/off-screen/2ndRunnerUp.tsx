@@ -4,6 +4,7 @@ import { pickStandingTeam } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { useLocalTeamThrowables, ThrowableKind } from '../../shared/hooks/useLocalTeamThrowables';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 // NOTE: no own fetch – PublicThemeRenderer passes `overallData` down.
 
 interface Tournament {
@@ -196,7 +197,7 @@ const SecondRunnerUp: React.FC<RunnerUpProps> = ({ tournament, round, overallDat
             style={{ background: themeGrad, clipPath: CUT_BOLT }}
           >
             {tournament.torLogo ? (
-              <img src={tournament.torLogo} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
             ) : (
               <Crown size={70} color="#fff" />
             )}
@@ -361,7 +362,7 @@ const SecondRunnerUp: React.FC<RunnerUpProps> = ({ tournament, round, overallDat
               transition={{ delay: 0.5 + i * 0.15, duration: 0.6, ease: [0.2, 0.9, 0.25, 1] }}
             >
               <img
-                src={playerPhoto(p.picUrl)?.trim() || DEFAULT_CHAR}
+                src={playerPhoto(p.picUrl, 'photoLarge')?.trim() || DEFAULT_CHAR}
                 onError={onPicError}
                 alt=""
                 className="object-contain object-bottom w-full"

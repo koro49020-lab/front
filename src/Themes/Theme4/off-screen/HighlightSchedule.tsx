@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { useScheduleBoxSize, fillGrid, fillGridStyle, FillCell, FloatingScheduleControls } from '../../shared/scheduleBox';
+import { siteImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -55,13 +56,13 @@ const EDGE = 24;
 const getMapImage = (mapName?: string) => {
   switch (mapName?.toLowerCase()) {
     case 'erangel':
-      return '/schedulePic/erag.avif';
+      return siteImg('/schedulePic/erag.avif');
     case 'miramar':
-      return '/schedulePic/miramar.avif';
+      return siteImg('/schedulePic/miramar.avif');
     case 'sanhok':
-      return '/schedulePic/sanhok.jpg';
+      return siteImg('/schedulePic/sanhok.jpg');
     case 'rondo':
-      return '/schedulePic/rondo1.avif';
+      return siteImg('/schedulePic/rondo1.avif');
     case 'bermuda':
       return 'https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761360885/bermuda_axt2w0.jpg';
     case 'alpine':

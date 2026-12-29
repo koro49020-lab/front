@@ -81,7 +81,8 @@ const Login: React.FC = () => {
         throw new Error("Invalid response format from server");
       }
     } catch (err: any) {
-      console.error("Login error:", err);
+      // No console log here: the axios error carries the request body
+      // (email + password).
 
       let errorMessage = "Login failed. Please try again.";
 

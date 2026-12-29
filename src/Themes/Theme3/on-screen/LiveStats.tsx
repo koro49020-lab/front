@@ -1,9 +1,24 @@
-import React, { useEffect, useState, useCallback, useRef, memo } from 'react';
+import React, { useContext } from 'react';
 import SmashPointBar from '../../shared/components/SmashPointBar';
 import { useSortedTeams, isPlayerDead, Player, MatchData, SortedTeam } from '../../shared/hooks/unsortteams';
-import { useRecallEvents, RecallEvent } from '../../shared/hooks/recallEvents';
+import { useRecallEvents, useRecallsUsed, RecallEvent } from '../../shared/hooks/recallEvents';
+import {
+  LIVE_ROW_KEYFRAMES,
+  useTransitionReady,
+  reorderTransition,
+  useEliminationFlash,
+  EliminatedWipeSvg,
+  RecallLeftContext,
+  RecallBoltSvg,
+  recallAvailable,
+  stableRows,
+} from '../../shared/components/liveRowFx';
+
 import TeamRecallOverlay from '../../shared/components/TeamRecallOverlay';
 import { TeamLogoSvg } from '../../shared/components/TeamLogo';
+// Rondo RECALL tab, left of the panel (svg units; the viewBox is 2× screen px).
+const RECALL_TAB_X = 2841;
+const RECALL_TAB_W = 108;
 // NOTE: SocketManager import removed — this component no longer opens its
 // own socket subscription. PublicThemeRenderer owns the single socket
 // connection, listens to 'bulkUpdate', and passes the freshly-merged
@@ -59,72 +74,9 @@ interface LiveStatsProps {
   overallData?: any;
 }
 
-// ─────────────────────────────────────────────
-// EliminatedOverlay (SVG version)
-// Expands a colored bar across the row and fades
-// in "ELIMINATED" text, then collapses again.
-// ─────────────────────────────────────────────
-interface EliminatedOverlayProps {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  onDone: () => void;
-}
+// ELIMINATED wipe = shared EliminatedWipeSvg (liveRowFx): same 1.5s wipe /
+// 2.5s hold / 3.3s done as Theme2/8/9, text 60 svg units (= 30 px on screen).
 
-const EliminatedOverlay = memo(({ x, y, width, height, onDone }: EliminatedOverlayProps) => {
-  const [phase, setPhase] = useState<'in' | 'out'>('in');
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    const rafId = requestAnimationFrame(() => setExpanded(true));
-    const outTimer = setTimeout(() => setPhase('out'), 2500);
-    const doneTimer = setTimeout(() => onDone(), 3300);
-    return () => {
-      cancelAnimationFrame(rafId);
-      clearTimeout(outTimer);
-      clearTimeout(doneTimer);
-    };
-  }, [onDone]);
-
-  const isExpanded = phase === 'in' && expanded;
-  const currentWidth = isExpanded ? width - 5 : 0;
-
-  return (
-    <g style={{ pointerEvents: 'none' }}>
-      <rect
-        x={x}
-        y={y}
-        height={height}
-        width={currentWidth}
-        fill="url(#eliminatedGradient)"
-        style={{
-          transition:
-            phase === 'in'
-              ? 'width 1.5s cubic-bezier(0.22, 1, 0.36, 1)'
-              : 'width 0.6s cubic-bezier(0.55, 0, 1, 0.45)',
-        }}
-      />
-      <text
-        x={x + width / 2}
-        y={y + height / 2 + 14}
-        textAnchor="middle"
-        fontFamily="AGENCYB, Arial"
-        fontSize="34"
-        fontWeight="bold"
-        fill="white"
-        letterSpacing="6"
-        style={{
-          opacity: isExpanded ? 1 : 0,
-          transition: phase === 'in' ? 'opacity 0.4s ease 0.8s' : 'opacity 0.3s ease',
-        }}
-      >
-        ELIMINATED
-      </text>
-    </g>
-  );
-});
-EliminatedOverlay.displayName = 'EliminatedOverlay';
 
 // ─────────────────────────────────────────────
 // FiringIcon (SVG bullet icon, pulsing red glow)
@@ -166,33 +118,49 @@ interface TeamRowProps {
   round?: Round | null;
   rowHeight: number;
   recallEvents: RecallEvent[];
+  transitionReady: boolean;
 }
 
-const TeamRowBase = ({ team, index, round, rowHeight, recallEvents }: TeamRowProps) => {
-  const wasEliminatedRef = useRef(team.isAllDead);
-  const overlayKeyRef = useRef(0);
-  const [overlayKey, setOverlayKey] = useState(0);
-  const [showOverlay, setShowOverlay] = useState(false);
+const TeamRowBase = ({ team, index, round, rowHeight, recallEvents, transitionReady }: TeamRowProps) => {
+  // ELIMINATED fires once on the alive → all-dead edge (shared Theme2/8/9 rule).
+  const elim = useEliminationFlash(team.isAllDead);
+  const recall = useContext(RecallLeftContext);
 
-  const handleOverlayDone = useCallback(() => setShowOverlay(false), []);
-
-  useEffect(() => {
-    if (team.isAllDead && !wasEliminatedRef.current) {
-      overlayKeyRef.current += 1;
-      setOverlayKey(overlayKeyRef.current);
-      setShowOverlay(true);
-    }
-    if (!team.isAllDead && wasEliminatedRef.current) {
-      setShowOverlay(false);
-    }
-    wasEliminatedRef.current = team.isAllDead;
-  }, [team.isAllDead]);
-
-  const y = index * rowHeight;
+  // Rank climb: the row is drawn at y = 0 and slid to its place with a CSS
+  // transform, so a re-sort animates (Theme8/9 EASE_STEP, 420 ms).
+  const y = 0;
   const isFiring = team.players.some((p: Player) => p.isFiring);
+  const n = Math.max(1, team.players.length);
+  const boltW = Math.min(20, Math.floor((RECALL_TAB_W - 16 - (n - 1) * 6) / n));
 
   return (
-    <g style={{ opacity: team.isAllDead ? 0.80 : 1, transition: 'opacity 0.6s ease' }}>
+    <g
+      style={{
+        transform: `translateY(${index * rowHeight}px)`,
+        transition: [reorderTransition(transitionReady, 'transform'), 'opacity 0.6s ease'].filter((t) => t !== 'none').join(', ') || 'none',
+      }}
+    >
+    <g style={{ opacity: team.isAllDead && !elim.show ? 0.80 : 1, transition: 'opacity 0.6s ease' }}>
+      {/* Recall left (Rondo) — tab left of the row, one bolt per player */}
+      {recall.on && (
+        <g style={{ opacity: team.isAllDead ? 0.5 : 1 }}>
+          <rect x={RECALL_TAB_X} y={y} width={RECALL_TAB_W} height={rowHeight} fill="url(#blackGradient)" />
+          <rect x={RECALL_TAB_X + RECALL_TAB_W - 6} y={y} width="6" height={rowHeight} fill="url(#paint4_linear_2001_9)" />
+          <line x1={RECALL_TAB_X} y1={y + rowHeight} x2={RECALL_TAB_X + RECALL_TAB_W} y2={y + rowHeight} stroke="white" strokeWidth="2" />
+          {team.players.map((p: Player, i: number) => (
+            <RecallBoltSvg
+              key={p._id}
+              available={recallAvailable(recall, p)}
+              x={RECALL_TAB_X + 8 + (RECALL_TAB_W - 16 - (n * boltW + (n - 1) * 6)) / 2 + i * (boltW + 6)}
+              y={y + 20}
+              width={boltW}
+              height={rowHeight - 40}
+              fill="#07e63f"
+              edge="#ffffff"
+            />
+          ))}
+        </g>
+      )}
       <rect x="2953" y={y} width="887" height={rowHeight} fill="url(#blackGradient)" />
       <rect x="3059" y={y} width="380" height={rowHeight} fill="url(#paint2_linear_2001_9)" />
       <rect
@@ -295,21 +263,27 @@ const TeamRowBase = ({ team, index, round, rowHeight, recallEvents }: TeamRowPro
         )}
       </g>
 
-      <text x="3620" y={y + 65} fontFamily="supermolot" fontSize="48" fill="white" fontWeight="700">
-        {team.totalKills}
-      </text>
-      <text x="3720" y={y + 65} fontFamily="supermolot" fontSize="48" fill="white" fontWeight="700">
-        {team.totalPoints}
-      </text>
+      <g key={`k${team.totalKills}`} className="lrx-tick" style={{ transformBox: 'fill-box' }}>
+        <text x="3620" y={y + 65} fontFamily="supermolot" fontSize="48" fill="white" fontWeight="700">
+          {team.totalKills}
+        </text>
+      </g>
+      <g key={`p${team.totalPoints}`} className="lrx-tick" style={{ transformBox: 'fill-box' }}>
+        <text x="3720" y={y + 65} fontFamily="supermolot" fontSize="48" fill="white" fontWeight="700">
+          {team.totalPoints}
+        </text>
+      </g>
 
-      {showOverlay && (
-        <EliminatedOverlay
-          key={overlayKey}
+      {elim.show && (
+        <EliminatedWipeSvg
+          key={elim.key}
           x={2953}
           y={y}
           width={887}
           height={rowHeight}
-          onDone={handleOverlayDone}
+          fill="url(#eliminatedGradient)"
+          fontSize={60}
+          onDone={elim.onDone}
         />
       )}
 
@@ -319,9 +293,10 @@ const TeamRowBase = ({ team, index, round, rowHeight, recallEvents }: TeamRowPro
           recallEvents={recallEvents}
           teamId={String(team._id ?? team.teamId ?? '')}
           rowHeight={rowHeight}
-          fontSize={32}
+          fontSize={56}
         />
       </foreignObject>
+    </g>
     </g>
   );
 };
@@ -344,6 +319,9 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   const sortedTeams: SortedTeam[] = useSortedTeams(matchData, overallData, 'liveUntilDead');
   // Shared per-player recall detection — isRondoMap-gated internally.
   const recallEvents = useRecallEvents(matchData, match);
+  // Recall left (Rondo): server recallsUsed per player, same as Theme2/8/9.
+  const recallInfo = useRecallsUsed(matchData, match, recallEvents);
+  const transitionReady = useTransitionReady();
 
   const ROW_HEIGHT = 100;
   const START_Y = 50;
@@ -361,6 +339,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
   }
 
   return (
+    <RecallLeftContext.Provider value={recallInfo}>
     <svg
       width="1920"
       height="1200"
@@ -382,6 +361,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
           0%, 100% { opacity: 1; }
           50%      { opacity: 0.35; }
         }
+        ${LIVE_ROW_KEYFRAMES}
         .fire-icon {
           animation: firePulse 0.6s ease-in-out infinite;
           filter: drop-shadow(0 0 10px red) drop-shadow(0 0 18px red);
@@ -408,6 +388,14 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
           >
             TEAM
           </text>
+          {recallInfo.on && (
+            <g>
+              <rect x={RECALL_TAB_X} y="512" width={RECALL_TAB_W} height="55" fill="url(#paint0_linear_2001_9)" />
+              <text x={RECALL_TAB_X + RECALL_TAB_W / 2} y="554" textAnchor="middle" fontFamily="Bebas" fontSize="36" fill="white">
+                RECALL
+              </text>
+            </g>
+          )}
           <text
             x="3470"
             y="558"
@@ -440,7 +428,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
           </text>
         </g>
 
-        {sortedTeams.map((team, index) => (
+        {stableRows(sortedTeams).map(({ team, index }) => (
           // Composite key: match switch → matchId changes → row remounts →
           // wasEliminatedRef can't leak a stale ELIMINATED from the last match.
           <TeamRow
@@ -450,6 +438,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
             round={round}
             rowHeight={ROW_HEIGHT}
             recallEvents={recallEvents}
+            transitionReady={transitionReady}
           />
         ))}
         {/* Footer attached to scale group */}
@@ -602,6 +591,7 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
         </linearGradient>
       </defs>
     </svg>
+    </RecallLeftContext.Provider>
   );
 };
 

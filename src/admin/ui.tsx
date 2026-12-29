@@ -70,12 +70,13 @@ export const Field: React.FC<{ label: string; children: React.ReactNode; hint?: 
   </label>
 );
 
-export const Banner: React.FC<{ tone?: "error" | "ok" | "info"; children: React.ReactNode }> = ({
+export const Banner: React.FC<{ tone?: "error" | "ok" | "info" | "warn"; children: React.ReactNode }> = ({
   tone = "error",
   children,
 }) => {
   const map = {
     error: "bg-[#E11D2E]/10 border-[#E11D2E]/40 text-[#F4A8AE]",
+    warn: "bg-[#E1A21D]/10 border-[#E1A21D]/40 text-[#F4D28A]",
     ok: "bg-[#1DE16A]/10 border-[#1DE16A]/30 text-[#A8F4C4]",
     info: "bg-white/5 border-[#24262B] text-[#93959C]",
   } as const;
@@ -93,8 +94,8 @@ export const Spinner: React.FC<{ label?: string }> = ({ label }) => (
   </div>
 );
 
-export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = "" }) => (
-  <div className={`bg-[#131418] border border-[#24262B] ${className}`}>{children}</div>
+export const Card: React.FC<{ children: React.ReactNode; className?: string; id?: string }> = ({ children, className = "", id }) => (
+  <div id={id} className={`bg-[#131418] border border-[#24262B] ${className}`}>{children}</div>
 );
 
 export const Badge: React.FC<{ on: boolean; children: React.ReactNode }> = ({ on, children }) => (

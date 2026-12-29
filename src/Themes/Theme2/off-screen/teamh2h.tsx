@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { cdnImg } from '../../shared/cdnImage';
+import { playerPhoto } from '../../shared/playerPhoto';
 // NOTE: no own fetch — PublicThemeRenderer does the shared fetch and passes
 // `matchData` down as a prop for the 'TeamH2H' view.
 
@@ -314,7 +316,7 @@ const TeamPanel: React.FC<{
                 transition={{ delay: base + 0.1 + i * 0.08, duration: 0.5, ease: [0.2, 0.9, 0.25, 1] }}
               >
                 <img
-                  src={p.picUrl?.trim() || DEFAULT_CHAR}
+                  src={playerPhoto(p.picUrl) || DEFAULT_CHAR}
                   onError={onPicError}
                   alt=""
                   className="absolute inset-0 w-full h-full object-cover"
@@ -482,7 +484,7 @@ const TeamH2H: React.FC<TeamH2HProps> = ({ tournament, round, match, matchData }
         <div className="relative flex items-stretch">
           <div className="w-[150px] h-[150px] flex items-center justify-center" style={{ background: themeGrad, clipPath: CUT_BOLT }}>
             {tournament.torLogo ? (
-              <img src={tournament.torLogo} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
             ) : (
               <Bolt size={58} color="#fff" className="-ml-[14px]" />
             )}

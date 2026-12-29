@@ -12,9 +12,11 @@ import { isFrame, patchImageFill } from '../imageOps.ts';
 import { SHAPE_PRESETS, polygonFields, shapePreset } from '../shapes.ts';
 import { AssetPickerDialog } from '../AssetLibrary.tsx';
 import type { AssetLibraryApi } from '../useAssets.ts';
-import { Btn, ColorInput, Field, Grid2, NumberInput, Section, Select, TextInput, cx } from '../ui.tsx';
+import { Btn, ColorInput, Field, Grid2, NumberInput, Select, TextInput, cx } from '../ui.tsx';
 import { ShadowField } from './ShadowField.tsx';
 import { DataNumberField, useDataLink } from '../dataLink.tsx';
+import { ProRow, SectionWrap, useInspectorChrome } from './chrome.tsx';
+import { StyleColorInput } from './StyleColorInput.tsx';
 
 type Edit = (field: string, fn: (e: LayoutElement) => LayoutElement, label?: string) => void;
 type Mode = 'solid' | 'gradient' | 'image';
@@ -42,6 +44,17 @@ export function withStyle(e: LayoutElement, patch: Partial<Record<keyof ElementS
  */
 export function StyleColorField({ label, value, onChange }: { label: string; value: StyleValue | undefined; onChange(v: StyleValue | undefined): void }) {
   const link = useDataLink();
+  const { followTheme } = useInspectorChrome();
+  if (followTheme) {
+    return (
+      <Field label={label}>
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1"><StyleColorInput value={value} onChange={onChange} /></div>
+          {!isRef(value) && link?.picker(undefined, (p) => onChange({ ref: p }), 'Data')}
+        </div>
+      </Field>
+    );
+  }
   if (isRef(value)) {
     return (
       <Field label={label}>
@@ -62,7 +75,7 @@ export function StyleColorField({ label, value, onChange }: { label: string; val
   );
 }
 
-export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjust }: {
+export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjust, noShadow }: {
   el: LayoutElement;
   edit: Edit;
   assets?: AssetLibraryApi;
@@ -71,6 +84,8 @@ export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjus
   resolvedFill?: string;
   /** Enter "drag the picture inside the frame" mode on the canvas. */
   onAdjust?(): void;
+  /** New shell: the shadow sits in its own "Outline & shadow" card. */
+  noShadow?: boolean;
 }) {
   const s = el.style || {};
   const frame = isFrame(el);
@@ -88,7 +103,7 @@ export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjus
   const shapeValue = el.type === 'rect' || el.type === 'ellipse' ? el.type : '';
 
   return (
-    <Section title="Colour & outline" help="fill">
+    <SectionWrap title="Colour & outline" help="fill">
       <div className="flex overflow-hidden rounded border border-white/10" role="tablist" aria-label="Fill type">
         {tabs.map((m) => (
           <button
@@ -162,6 +177,7 @@ export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjus
               <TextInput value={fill?.src} mono onChange={(v) => setFill({ src: v || undefined })} />
             </Field>
           )}
+          <ProRow>
           {(fill?.src || el.bind?.src) && (
             <>
               <Field label="Fit">
@@ -196,10 +212,11 @@ export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjus
               }}
             />
           </Field>
+          </ProRow>
         </div>
       )}
 
-      {(el.type === 'rect' || el.type === 'ellipse') && <FillByData el={el} edit={edit} />}
+      <ProRow>{(el.type === 'rect' || el.type === 'ellipse') && <FillByData el={el} edit={edit} />}</ProRow>
 
       <StyleColorField label="Stroke" value={s.stroke} onChange={(v) => edit('style.stroke', (e) => withStyle(e, { stroke: v }), 'Stroke')} />
       <Grid2>
@@ -208,7 +225,7 @@ export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjus
           <Field label="Radius"><NumberInput value={num(s.radius)} min={0} onChange={(v) => edit('style.radius', (e) => withStyle(e, { radius: v }), 'Corner radius')} /></Field>
         )}
       </Grid2>
-      <ShadowField label="Shadow" value={typeof s.shadow === 'string' ? s.shadow : ''} onChange={(v) => edit('style.shadow', (e) => withStyle(e, { shadow: v }), 'Shadow')} />
+      {!noShadow && <BoxShadowField el={el} edit={edit} />}
 
       {picking && assets && (
         <AssetPickerDialog
@@ -219,8 +236,14 @@ export function FillSection({ el, edit, assets, assetBase, resolvedFill, onAdjus
           onClose={() => setPicking(false)}
         />
       )}
-    </Section>
+    </SectionWrap>
   );
+}
+
+/** The layer's box shadow (style.shadow). */
+export function BoxShadowField({ el, edit }: { el: LayoutElement; edit: Edit }) {
+  const s = el.style || {};
+  return <ShadowField label="Shadow" value={typeof s.shadow === 'string' ? s.shadow : ''} onChange={(v) => edit('style.shadow', (e) => withStyle(e, { shadow: v }), 'Shadow')} />;
 }
 
 const FILL_DIRECTIONS = [{ value: 'right', label: 'Left → right' }, { value: 'left', label: 'Right → left' }, { value: 'up', label: 'Bottom → top' }, { value: 'down', label: 'Top → bottom' }];

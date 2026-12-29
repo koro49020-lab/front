@@ -5,7 +5,7 @@ import { getBackendOrigin, isOverlayRoute, isUsingRelay, markRelayUnreachable, R
 // every React component in that page via this singleton.
 //
 // Overlay pages (/public/*) point this at the co-located desktop overlay relay
-// (http://127.0.0.1:8787) — see login/api.tsx. Each OBS Browser Source is its
+// (http://127.0.0.1:8788) — see login/api.tsx. Each OBS Browser Source is its
 // own CEF process, so there is no cross-source sharing to do at this layer:
 // the relay is what collapses N sources to one upstream connection to Render.
 // (The previous SharedWorker path only ever helped same-process browser tabs

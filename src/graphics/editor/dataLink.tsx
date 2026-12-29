@@ -2,21 +2,45 @@
 // fill level). The Inspector provides the selected layer's scope and its
 // DataPicker button; a field without a provider (tests, effect panels) simply
 // offers no data link.
+//
+// New shell: <DataLinkProvider elementId> builds the link itself from DesignerContext
+// with a throttled scope (editor/data/useElementScope.ts), so an engine tick
+// re-renders only the linked chips (at most 4x a second), never the whole Inspector.
 
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import type { StyleValue } from '../schema/layoutTypes.ts';
 import { resolvePath, type BindingScope } from '../bindings/resolve.ts';
 import { explainBinding } from '../bindings/explain.ts';
 import { Btn, NumberInput } from './ui.tsx';
+import { useDesignerActions } from './shell/DesignerContext.tsx';
+import { useElementScope } from './data/useElementScope.ts';
+import { PickerButton } from './data/bindingFields.tsx';
 
 export interface DataLink {
   scope: BindingScope;
   /** The Inspector's DataPicker button. */
   picker(current: string | undefined, onPick: (path: string) => void, label?: string): React.ReactNode;
+  /** The latest scope, read at call time (no re-render): for handlers that need fresh data. */
+  getScope?(): BindingScope;
 }
 
 export const DataLinkContext = createContext<DataLink | null>(null);
 export const useDataLink = () => useContext(DataLinkContext);
+
+/**
+ * The data link for one layer, from DesignerContext (must sit inside DesignerProvider).
+ * Its scope is throttled (default 250 ms); getScope() reads the newest one at call time.
+ */
+export function DataLinkProvider({ elementId, throttleMs, children }: { elementId: string | null; throttleMs?: number; children?: React.ReactNode }) {
+  const scope = useElementScope(elementId, throttleMs);
+  const actions = useDesignerActions();
+  const link = useMemo<DataLink>(() => ({
+    scope,
+    picker: (current, onPick, label) => <PickerButton scope={scope} value={current} onPick={onPick} label={label} />,
+    getScope: () => actions.getScope(elementId),
+  }), [scope, actions, elementId]);
+  return <DataLinkContext.Provider value={link}>{children}</DataLinkContext.Provider>;
+}
 
 const preview = (v: unknown): string => {
   if (v === undefined) return 'no data yet';

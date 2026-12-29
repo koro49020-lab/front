@@ -8,8 +8,7 @@
 // slot-list smart paste).
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import axios from 'axios';
-import { uploadToCloudinary } from '../utils/cloudinaryUpload.tsx';
+import { uploadToCloudinary, uploadRemoteToCloudinary, UPLOAD_PRESETS } from '../utils/cloudinaryUpload.tsx';
 import { flagList, type FlagEntry } from '../utils/countryFlags';
 
 export { flagList };
@@ -23,15 +22,10 @@ export async function uploadCountryFlag(code: string): Promise<string> {
   try {
     const res = await fetch(flagFull(code), { mode: 'cors' });
     if (!res.ok) throw new Error(`flag download failed (${res.status})`);
-    return await uploadToCloudinary(await res.blob(), 'teams/flags', 'team_flag', `${code}.png`);
+    return await uploadToCloudinary(await res.blob(), 'teams/flags', UPLOAD_PRESETS.flag, `${code}.png`);
   } catch {
     // Browser could not read the picture (network/CORS): let Cloudinary fetch it itself.
-    const form = new FormData();
-    form.append('file', flagFull(code));
-    form.append('upload_preset', 'team_flag');
-    form.append('folder', 'teams/flags');
-    const r = await axios.post('https://api.cloudinary.com/v1_1/dczgqqgdp/image/upload', form);
-    return r.data.secure_url;
+    return uploadRemoteToCloudinary(flagFull(code), 'teams/flags', UPLOAD_PRESETS.flag);
   }
 }
 

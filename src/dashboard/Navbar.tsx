@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaTrophy, FaUsers, FaEye, FaDiscord, FaBars, FaTimes, FaSignOutAlt, FaDatabase, FaCheck, FaChevronRight, FaPencilRuler } from 'react-icons/fa';
+import { FaTrophy, FaUsers, FaEye, FaDiscord, FaBars, FaTimes, FaSignOutAlt, FaDatabase, FaCheck, FaChevronRight, FaPencilRuler, FaImages } from 'react-icons/fa';
 import api from '../login/api.tsx';
 import { removeCache } from './cache';
 import SocketManager from './socketManager';
@@ -94,7 +94,7 @@ interface BreadcrumbSegment {
 }
 
 interface NavbarProps {
-  active: 'tournaments' | 'teams' | 'hud' | 'designer' | 'none';
+  active: 'tournaments' | 'teams' | 'hud' | 'assets' | 'designer' | 'none';
   brandText: string;
   breadcrumb?: BreadcrumbSegment[];
   // Forwarded straight to PollingManager. PollingManager + the "Fetch Data"
@@ -145,6 +145,22 @@ const Navbar: React.FC<NavbarProps> = memo(({
     const id = window.setTimeout(() => setToast(null), SAVE_FEEDBACK_MS);
     return () => window.clearTimeout(id);
   }, [toast]);
+
+  // The server saves the match by itself once when the game ends (a team at
+  // rank 1; utils/autoSaveOnWin.js in the backend) and tells this account's
+  // dashboards. Shown only for the round this page is on.
+  useEffect(() => {
+    const onAutoSaved = (p: { roundId?: string | null; matchId?: string } | null) => {
+      if (!mountedRef.current || !p) return;
+      if (roundId && p.roundId && String(p.roundId) !== String(roundId)) return;
+      setToast({ kind: 'saved', msg: 'Game over: data saved automatically.' });
+    };
+    // Round pages only (where SAVE DATA shows): no socket for other pages.
+    if (!tournamentId || !roundId) return;
+    const sock = SocketManager.getInstance().connect();
+    sock.on('matchAutoSaved', onAutoSaved);
+    return () => sock.off('matchAutoSaved', onAutoSaved);
+  }, [tournamentId, roundId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -199,6 +215,7 @@ const Navbar: React.FC<NavbarProps> = memo(({
     { key: 'tournaments', label: 'TOURNAMENTS', icon: <FaTrophy size={13} />, onClick: () => (window.location.href = '/dashboard') },
     { key: 'teams', label: 'TEAMS', icon: <FaUsers size={13} />, onClick: () => (window.location.href = '/teams') },
     { key: 'hud', label: 'HUD', icon: <FaEye size={13} />, onClick: () => (window.location.href = '/displayhud') },
+    { key: 'assets', label: 'ASSETS', icon: <FaImages size={13} />, onClick: () => navigate('/assets') },
     { key: 'designer', label: 'DESIGNER', icon: <FaPencilRuler size={13} />, onClick: () => navigate('/designer') },
     { key: 'help', label: 'HELP', icon: <FaDiscord size={13} />, onClick: () => window.open('https://discord.com/channels/623776491682922526/1426117227257663558', '_blank') },
   ];

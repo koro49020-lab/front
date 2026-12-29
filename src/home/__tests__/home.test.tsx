@@ -120,7 +120,7 @@ describe('theme views', () => {
   beforeAll(() => {
     const keys = ['Lower', 'Upper', 'Dom', 'Alerts', 'LiveStats', 'LiveFrags', 'intro', 'OverallData', 'OverallFrags', 'Mvp', 'WwcdStats', 'WwcdSummary',
       'MatchSummary', 'MatchData', 'MatchFragrs', 'PlayerH2H', 'TeamH2H', 'Champions', 'FirstRunnerUp', 'SecondRunnerUp', 'EventMvp', 'CommingUpNext',
-      'HighlightPoints', 'Slots', 'RosterShowCase', 'PlayerSwitch', 'LiveData', 'Recall', 'Achive', 'Schedule', 'HighlightSchedule', 'ManualPhoto', 'ManualLogo'];
+      'HighlightPoints', 'Slots', 'RosterShowCase', 'PlayerSwitch', 'LiveData', 'Recall', 'Achive', 'Schedule', 'HighlightSchedule', 'ManualPhoto', 'ManualLogo', 'Airdrop'];
     setThemeRegistryForTests({ ThemeX: Object.fromEntries(keys.map((k) => [k.toLowerCase(), stub(k)])) });
   });
 
@@ -177,11 +177,11 @@ describe('pricing', () => {
   test('the toggle switches every plan between monthly and yearly', () => {
     const json = require('../../../public/content/site.json');
     render(<Pricing pricing={mergeContent(FALLBACK_CONTENT, json).pricing} />);
-    expect(screen.getByText('$70')).toBeTruthy();
+    expect(screen.getByText('$100')).toBeTruthy();
     expect(screen.getByText('$150')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /yearly/i }));
-    expect(screen.getByText('$700')).toBeTruthy();
+    expect(screen.getByText('$1000')).toBeTruthy();
     expect(screen.getByText('$1,500')).toBeTruthy();
-    expect(screen.queryByText('$70')).toBeNull();
+    expect(screen.queryByText('$100')).toBeNull();
   });
 });

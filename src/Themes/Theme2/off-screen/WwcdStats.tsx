@@ -4,6 +4,7 @@ import { MatchData } from '../../shared/hooks/unsortteams';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 // NOTE: no own socket – PublicThemeRenderer owns the single connection,
 // listens to 'bulkUpdate' and passes fresh `matchData` down as a prop.
 
@@ -203,7 +204,7 @@ const WwcdStats: React.FC<WwcdSummaryProps> = ({ tournament, round, match, match
             style={{ background: themeGrad, clipPath: CUT_BOLT }}
           >
             {tournament.torLogo ? (
-              <img src={tournament.torLogo} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
+              <img src={cdnImg(tournament.torLogo, 'torLogo')} alt="" className="w-[96px] h-[96px] object-contain -ml-[14px]" />
             ) : (
               <Crown size={70} color="#fff" />
             )}

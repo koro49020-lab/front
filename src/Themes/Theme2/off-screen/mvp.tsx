@@ -742,7 +742,7 @@ const Mvp: React.FC<MatchFragrsProps> = ({ tournament, round, matchData, weaponD
                   transition={{ delay: 0.45, duration: 0.7, ease }}
                 >
                   <img
-                    src={playerPhoto(topPlayer.picUrl)?.trim() || DEFAULT_CHAR}
+                    src={playerPhoto(topPlayer.picUrl, 'photoLarge')?.trim() || DEFAULT_CHAR}
                     onError={onPicError}
                     alt=""
                     className="absolute object-contain object-bottom h-full max-w-full left-[60px] "

@@ -41,3 +41,60 @@ export function nameSimilarity(a: string, b: string): number {
   if (!na || !nb) return 0;
   return 1 - levenshtein(na, nb) / Math.max(na.length, nb.length);
 }
+
+// ── OCR-aware player-name matching ─────────────────────────────────────────
+// Game fonts make OCR swap look-alike glyphs (O/0/D/Q, I/l/1/|, S/5, B/8, Z/2,
+// G/6, rn/m, vv/w). Folding every look-alike to one letter before comparing
+// turns "CLUTCHZ5" vs "CLUTCH25" or "Demaotivate" vs "Demotivate" into
+// near-exact matches without loosening the threshold for real differences.
+
+/** Accents off (Ä → A, Đ → D) so a name typed plainly still matches. */
+function stripMarks(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(new RegExp('\\p{M}', 'gu'), '')
+    .replace(/[ĐđÐð]/g, 'd')
+    .replace(/[Øø]/g, 'o')
+    .replace(/[×✕✖]/g, 'x')
+    .replace(/[ŁłƗ]/g, 'l');
+}
+
+/** Lowercase, accents off, then look-alike glyphs folded together. */
+export function ocrFold(value: string): string {
+  return normalizeName(stripMarks(value))
+    .replace(/rn/g, 'm')
+    .replace(/vv/g, 'w')
+    .replace(/[0odq]/g, 'o')
+    .replace(/[1il|!]/g, 'i')
+    .replace(/[7t]/g, 't')
+    .replace(/[5s]/g, 's')
+    .replace(/[8b]/g, 'b')
+    .replace(/[2z]/g, 'z')
+    .replace(/[6g9]/g, 'g')
+    .replace(/[uv]/g, 'u')
+    .replace(/[a4]/g, 'a');
+}
+
+function similarityOf(na: string, nb: string): number {
+  if (!na || !nb) return 0;
+  return 1 - levenshtein(na, nb) / Math.max(na.length, nb.length);
+}
+
+/**
+ * 0..1 similarity of an OCR'd player name to a known one. The best of: plain
+ * normalized, accent-free, look-alike-folded, and "one contains the other"
+ * (OCR dropped a symbol/CJK character at an end, or the roster has the bare
+ * name without the clan prefix).
+ */
+export function playerNameSimilarity(read: string, known: string): number {
+  const a = normalizeName(read), b = normalizeName(known);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const fa = ocrFold(read), fb = ocrFold(known);
+  let best = Math.max(similarityOf(a, b), similarityOf(normalizeName(stripMarks(read)), normalizeName(stripMarks(known))));
+  // Folded matches are slightly discounted: two different names can fold equal.
+  best = Math.max(best, similarityOf(fa, fb) * 0.97);
+  const [s, l] = fa.length <= fb.length ? [fa, fb] : [fb, fa];
+  if (s.length >= 4 && l.includes(s)) best = Math.max(best, 0.72 + 0.25 * (s.length / l.length));
+  return best;
+}

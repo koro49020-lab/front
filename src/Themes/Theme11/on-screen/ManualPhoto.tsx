@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useManualPick, realImage, DEFAULT_PHOTO, type ManualLink, type ManualPhoto as Pick } from '../../../dashboard/manualPick.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 // Manual Photo · Link 1 / Link 2 — the player picked by hand in the Manual
 // controller tab (dashboard/ManualControl.tsx). Same idea as the desktop app's
@@ -41,13 +42,13 @@ const ManualPhoto: React.FC<Props> = ({ link = 1 }) => {
   useEffect(() => {
     let alive = true;
     if (!pick) { setShown(null); return; }
-    const url = realImage(pick.picUrl);
+    const url = cdnImg(realImage(pick.picUrl), 'photoLarge');
     (url ? preload(url) : Promise.resolve()).then(() => { if (alive) setShown(pick); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sigOf(pick)]);
 
-  const src = realImage(shown?.picUrl) || DEFAULT_PHOTO;
+  const src = cdnImg(realImage(shown?.picUrl), 'photoLarge') || DEFAULT_PHOTO;
 
   return (
     <div style={{ width: 1920, height: 1080, position: 'relative', overflow: 'hidden', background: 'transparent' }}>

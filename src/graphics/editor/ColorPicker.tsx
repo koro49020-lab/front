@@ -6,8 +6,32 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { formatColor, parseColor, recentColors, rememberColor, subscribeRecentColors, toHex, type Rgba } from './color.ts';
 
+/**
+ * One palette swatch. `ref` is the token a style field stores when it should keep FOLLOWING
+ * that colour (theme.colors.primary, tournament.primaryColor) instead of copying its hex.
+ */
+export interface PaletteSwatch { label: string; color: string; ref?: string }
+
 /** The design's own palette (theme colours), offered as swatches. The editor provides it. */
-export const SwatchContext = createContext<Array<{ label: string; color: string }>>([]);
+export const SwatchContext = createContext<PaletteSwatch[]>([]);
+
+/** The editor's swatch list: theme colours by key, then the tournament's two colours, each with its ref. */
+export function themeSwatches(themeColors: Record<string, unknown> | null | undefined, tournament?: { primaryColor?: unknown; secondaryColor?: unknown } | null): PaletteSwatch[] {
+  const out: PaletteSwatch[] = Object.entries(themeColors || {})
+    .filter(([, c]) => typeof c === 'string')
+    .map(([label, color]) => ({ label, color: color as string, ref: `theme.colors.${label}` }));
+  if (typeof tournament?.primaryColor === 'string' && tournament.primaryColor) out.push({ label: 'Tournament primary', color: tournament.primaryColor, ref: 'tournament.primaryColor' });
+  if (typeof tournament?.secondaryColor === 'string' && tournament.secondaryColor) out.push({ label: 'Tournament secondary', color: tournament.secondaryColor, ref: 'tournament.secondaryColor' });
+  return out;
+}
+
+/** The ref a swatch stands for. Swatches built before `ref` existed are named by their theme key. */
+export function swatchRef(s: PaletteSwatch): string {
+  if (s.ref) return s.ref;
+  if (s.label === 'Tournament primary') return 'tournament.primaryColor';
+  if (s.label === 'Tournament secondary') return 'tournament.secondaryColor';
+  return `theme.colors.${s.label}`;
+}
 
 const CHECKER = 'linear-gradient(45deg,#3a3a42 25%,transparent 25%),linear-gradient(-45deg,#3a3a42 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#3a3a42 75%),linear-gradient(-45deg,transparent 75%,#3a3a42 75%)';
 
@@ -34,7 +58,15 @@ export function Swatch({ color, size = 18, title, selected, onClick }: { color: 
 
 const hasEyeDropper = (): boolean => typeof window !== 'undefined' && typeof (window as any).EyeDropper === 'function';
 
-export function ColorPopover({ value, onChange, onClose }: { value: string | undefined; onChange(v: string | undefined): void; onClose(): void }) {
+export function ColorPopover({ value, onChange, onClose, onPickRef, currentRef }: {
+  value: string | undefined;
+  onChange(v: string | undefined): void;
+  onClose(): void;
+  /** Given: a design swatch stores its ref (the field keeps following the theme) instead of its hex. */
+  onPickRef?(ref: string): void;
+  /** The ref the field follows now (rings that swatch). */
+  currentRef?: string;
+}) {
   const swatches = useContext(SwatchContext);
   const recents = useSyncExternalStore(subscribeRecentColors, recentColors, recentColors);
   const parsed = parseColor(value);
@@ -77,11 +109,23 @@ export function ColorPopover({ value, onChange, onClose }: { value: string | und
   };
   const alphaPct = Math.round(cur.a * 100);
   const opaque = toHex(cur);
-  const row = (label: string, list: Array<{ label: string; color: string }>) => list.length > 0 && (
+  const row = (label: string, list: PaletteSwatch[], follow = false) => list.length > 0 && (
     <div>
       <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">{label}</div>
       <div className="flex flex-wrap gap-1">
-        {list.map((s, i) => <Swatch key={`${s.color}${i}`} color={s.color} title={`${s.label} · ${s.color}`} selected={s.color === value} onClick={() => onChange(s.color)} />)}
+        {list.map((s, i) => {
+          // Without onPickRef (plain ColorInput: the theme editor itself, effects, shadows) a swatch copies its hex, as before.
+          const ref = follow && onPickRef ? swatchRef(s) : undefined;
+          return (
+            <Swatch
+              key={`${s.color}${i}`}
+              color={s.color}
+              title={ref ? `${s.label} · follows the ${ref.startsWith('tournament.') ? 'tournament' : 'theme'} (${s.color})` : `${s.label} · ${s.color}`}
+              selected={ref && currentRef ? currentRef === ref : s.color === value}
+              onClick={() => (ref ? onPickRef!(ref) : onChange(s.color))}
+            />
+          );
+        })}
       </div>
     </div>
   );
@@ -115,7 +159,7 @@ export function ColorPopover({ value, onChange, onClose }: { value: string | und
         onBlur={commitText}
         onKeyDown={(e) => { if (e.key === 'Enter') commitText(); }}
       />
-      {row('This design', swatches)}
+      {row('This design', swatches, true)}
       {row('Recent', recents.map((c) => ({ label: 'Recent', color: c })))}
       <div className="flex justify-between">
         <button type="button" className="text-[11px] text-slate-400 hover:text-slate-100" onClick={() => onChange(undefined)}>No colour</button>

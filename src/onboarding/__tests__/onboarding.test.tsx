@@ -9,7 +9,7 @@ jest.mock('../../login/api.tsx', () => {
     __esModule: true,
     default: m,
     probeRelay: jest.fn(async () => false),
-    RELAY_ORIGIN: 'http://127.0.0.1:8787',
+    RELAY_ORIGIN: 'http://127.0.0.1:8788',
   };
 });
 jest.mock('../../dashboard/isPolling.tsx', () => ({ __esModule: true, default: () => null, stopAllPolling: jest.fn() }));
@@ -374,7 +374,7 @@ describe('API and desktop-app prerequisite messages', () => {
     let up = false;
     await openStep(DESKTOP, async () => up);
     expect(await screen.findByText('Desktop app not detected on this PC')).toBeInTheDocument();
-    expect(screen.getByTestId('ob-check')).toHaveTextContent('127.0.0.1:8787');
+    expect(screen.getByTestId('ob-check')).toHaveTextContent('127.0.0.1:8788');
     up = true;
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(await screen.findByText('Desktop app connected')).toBeInTheDocument();

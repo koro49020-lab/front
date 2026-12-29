@@ -8,7 +8,8 @@ import type { LayoutElement } from '../../schema/layoutTypes.ts';
 import { LIMITS, splitCustomCss } from '../../schema/layoutSchema.js';
 import { declarationProblems } from '../../renderer/customCss.ts';
 import { useDataLink } from '../dataLink.tsx';
-import { Section, cx } from '../ui.tsx';
+import { cx } from '../ui.tsx';
+import { SectionWrap } from './chrome.tsx';
 
 type Edit = (field: string, fn: (e: LayoutElement) => LayoutElement, label?: string) => void;
 
@@ -29,7 +30,7 @@ export function CustomCssSection({ el, edit }: { el: LayoutElement; edit: Edit }
     }, 'Layer CSS');
   };
   return (
-    <Section title="Custom CSS" help="customCss">
+    <SectionWrap title="Custom CSS" help="customCss">
       <textarea
         aria-label="Layer CSS"
         data-testid="layer-css"
@@ -55,6 +56,6 @@ export function CustomCssSection({ el, edit }: { el: LayoutElement; edit: Edit }
         </span>
         {link?.picker(undefined, (p) => setDraft((d) => `${d}${d && !/\s$/.test(d) ? ' ' : ''}{{${p}}}`), '+ Data')}
       </div>
-    </Section>
+    </SectionWrap>
   );
 }

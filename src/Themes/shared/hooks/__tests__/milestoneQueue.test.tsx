@@ -7,7 +7,7 @@ import { act, render } from '@testing-library/react';
 import { createMilestoneDetector } from '../../../../overlayClient/detectors.ts';
 import { useKillMilestones, type MilestoneEvent } from '../killMilestones.ts';
 
-jest.mock('../../../../login/api.tsx', () => ({ RELAY_ORIGIN: 'http://127.0.0.1:8787', isOverlayRoute: () => false }));
+jest.mock('../../../../login/api.tsx', () => ({ RELAY_ORIGIN: 'http://127.0.0.1:8788', isOverlayRoute: () => false }));
 
 const md = (kills: Record<string, number>, id = 'm1') => ({
   _id: id,

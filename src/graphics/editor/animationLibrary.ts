@@ -11,7 +11,7 @@
 
 import type { AnimationEvent, ClipTrigger, Condition, LayoutElement, TimelineClip } from '../schema/layoutTypes.ts';
 import {
-  DEFAULT_OPTIONS, EFFECTS, EFFECT_LIST, colorPropOf, matchingExit, type EffectDef, type EffectGroup, type EffectOptions,
+  DEFAULT_OPTIONS, EFFECTS, EFFECT_LIST, colorPropOf, matchingExit, CURATED_SET as CURATED_EFFECT_SET, type EffectDef, type EffectGroup, type EffectOptions,
 } from './animationEffects.ts';
 import type { SimulationControls } from './simulation.ts';
 
@@ -34,7 +34,7 @@ export function rowKindOf(item: unknown, repeaterSource?: string | null): RowKin
 // ── effects (the catalogue lives in animationEffects.ts) ────────────────────
 
 export {
-  DEFAULT_OPTIONS, EFFECTS, EFFECT_GROUP_LABEL, EFFECT_LIST, colorPropOf, matchingExit,
+  DEFAULT_OPTIONS, EFFECTS, EFFECT_GROUP_LABEL, EFFECT_LIST, colorPropOf, matchingExit, CURATED_EFFECTS, CURATED_SET, EFFECT_CATEGORIES,
   type EffectDef, type EffectGroup, type EffectOptions,
 } from './animationEffects.ts';
 
@@ -265,17 +265,63 @@ const TRIGGER_LIST: TriggerDef[] = [
 export const TRIGGERS: Record<string, TriggerDef> = Object.fromEntries(TRIGGER_LIST.map((t) => [t.id, t]));
 
 /** Triggers offered for a layer, most specific first (its own row, then the match). */
-export function triggersFor(row: RowKind): TriggerDef[] {
+export function triggersFor(row: RowKind, uiMode: 'simple' | 'pro' = 'pro'): TriggerDef[] {
   const own = TRIGGER_LIST.filter((t) => t.rows === row && row !== 'none');
   const general = TRIGGER_LIST.filter((t) => t.rows === 'any');
-  return [...general.slice(0, 4), ...own, ...general.slice(4)];
+  const all = [...general.slice(0, 4), ...own, ...general.slice(4)];
+  return uiMode === 'simple' ? all.filter((t) => t.id in SIMPLE_TRIGGERS) : all;
+}
+
+// ── Simple mode: the common triggers in plain words ─────────────────────────
+//
+// UI text only. `TriggerDef.label` is written into every clip's name by
+// ruleToClip, so it never changes; Simple shows these words instead.
+
+export type SimpleTriggerGroup = 'screen' | 'team' | 'player' | 'match';
+
+export const SIMPLE_TRIGGER_GROUP_LABEL: Record<SimpleTriggerGroup, string> = {
+  screen: 'On screen', team: 'This team', player: 'This player', match: 'The match',
+};
+
+export const SIMPLE_TRIGGERS: Record<string, { label: string; group: SimpleTriggerGroup }> = {
+  appear: { label: 'Appears', group: 'screen' },
+  disappear: { label: 'Disappears', group: 'screen' },
+  timedExit: { label: 'Leaves after a few seconds', group: 'screen' },
+  always: { label: 'Always (keeps moving)', group: 'screen' },
+  valueChanges: { label: 'Its value changes', group: 'screen' },
+  teamJustEliminated: { label: 'Is eliminated (plays once)', group: 'team' },
+  teamEliminated: { label: 'While it is out', group: 'team' },
+  teamKill: { label: 'Gets a kill', group: 'team' },
+  teamRank: { label: 'Its rank changes', group: 'team' },
+  teamKnock: { label: 'A player is knocked', group: 'team' },
+  teamRecall: { label: 'A player is recalled', group: 'team' },
+  teamFiring: { label: 'Is in a fight', group: 'team' },
+  playerKnocked: { label: 'While knocked', group: 'player' },
+  playerDead: { label: 'While dead', group: 'player' },
+  playerKill: { label: 'Gets a kill', group: 'player' },
+  playerRecalled: { label: 'Is recalled', group: 'player' },
+  playerRevived: { label: 'Is revived', group: 'player' },
+  anyKill: { label: 'Anyone gets a kill', group: 'match' },
+  anyElimination: { label: 'A team is eliminated', group: 'match' },
+  anyKnock: { label: 'Anyone is knocked', group: 'match' },
+  anyRecall: { label: 'Anyone is recalled', group: 'match' },
+  anyRank: { label: 'Ranks change', group: 'match' },
+  milestone: { label: 'A milestone (first blood, streaks…)', group: 'match' },
+  matchStart: { label: 'The match starts', group: 'match' },
+  matchEnd: { label: 'The match ends', group: 'match' },
+};
+
+/** What a trigger is called in the given mode. */
+export function triggerLabel(t: TriggerDef, uiMode: 'simple' | 'pro' = 'pro'): string {
+  return uiMode === 'simple' ? SIMPLE_TRIGGERS[t.id]?.label ?? t.label : t.label;
 }
 
 /** Effects offered for a trigger on a layer, grouped. */
-export function effectsFor(kind: TriggerKind, el: LayoutElement): Array<{ group: EffectGroup; effects: EffectDef[] }> {
+export function effectsFor(kind: TriggerKind, el: LayoutElement, uiMode: 'simple' | 'pro' = 'pro'): Array<{ group: EffectGroup; effects: EffectDef[] }> {
   const leaf = colorPropOf(el) !== null;
+  const curated = uiMode === 'simple' ? CURATED_EFFECT_SET : null;
   return EFFECT_GROUPS_FOR[kind]
-    .map((group) => ({ group, effects: EFFECT_LIST.filter((e) => e.group === group && (leaf || !e.leafOnly)) }))
+    .map((group) => ({ group, effects: EFFECT_LIST.filter((e) => e.group === group && (leaf || !e.leafOnly) && (!curated || curated.has(e.id))) }))
     .filter((g) => g.effects.length > 0);
 }
 

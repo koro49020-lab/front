@@ -6,7 +6,8 @@
 import React from 'react';
 import type { LayerTransform, LayoutElement } from '../../schema/layoutTypes.ts';
 import { isIdentityTransform } from '../../renderer/staticTransform.ts';
-import { Btn, Field, Grid2, NumberInput, Section } from '../ui.tsx';
+import { Btn, Field, Grid2, NumberInput } from '../ui.tsx';
+import { SectionWrap } from './chrome.tsx';
 
 type Edit = (field: string, fn: (e: LayoutElement) => LayoutElement, label?: string) => void;
 
@@ -65,7 +66,7 @@ export function TransformSection({ el, edit, distort, onDistort }: {
   };
 
   return (
-    <Section
+    <SectionWrap
       title="Transform"
       help="transform"
       right={!isIdentityTransform(el.xform) ? (
@@ -126,6 +127,6 @@ export function TransformSection({ el, edit, distort, onDistort }: {
           ))}
         </div>
       )}
-    </Section>
+    </SectionWrap>
   );
 }

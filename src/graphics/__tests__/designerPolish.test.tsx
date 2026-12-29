@@ -11,7 +11,7 @@ jest.mock('../../login/api.tsx', () => {
     __esModule: true,
     default: api,
     DEFAULT_BACKEND: 'http://backend.test',
-    RELAY_ORIGIN: 'http://127.0.0.1:8787',
+    RELAY_ORIGIN: 'http://127.0.0.1:8788',
     isOverlayRoute: () => false,
     isUsingRelay: () => false,
     getBackendOrigin: () => 'http://backend.test',

@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState, createContext, useC
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 /* FOREST — Overall Fraggers ("ROAD TO MVP"), top 5.
    Data preserved: the shared Fragger Score pooled from matchDatas
@@ -606,7 +607,7 @@ const Header: React.FC<{ tournament: Tournament; round?: Round | null; match?: M
             ...pop(on, 0),
           }}
         >
-          <img src={tournament.torLogo || '/def_logo.png'} alt="" style={{ width: 76, height: 76, maxWidth: 'none', objectFit: 'contain' }} />
+          <img src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'} alt="" style={{ width: 76, height: 76, maxWidth: 'none', objectFit: 'contain' }} />
         </div>
         <div style={{ clipPath: on ? 'inset(-10% 0 -20% 0)' : 'inset(-10% 100% -20% 0)', transition: `clip-path ${S(800)}ms cubic-bezier(.65,0,.25,1) ${S(150)}ms` }}>
           <div style={{ fontSize: 22, letterSpacing: '0.26em', color: 'rgba(255,255,255,.8)', textShadow: SHADOW, whiteSpace: 'nowrap' }}>{(tournament.tournamentName || '').toUpperCase()}</div>

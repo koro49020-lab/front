@@ -26,6 +26,7 @@ import { TeamLogo } from '../shared/components/TeamLogo';
 import { playerPhoto } from '../shared/playerPhoto';
 import { EASE_STEP, DUR_REORDER } from './shell';
 import { FONT, FONT_HEAD, ALIVE, KNOCK, DEAD, WHITE, DIM_TEXT, INK, ROW, ROW_ALT, apiOn, palette, hexA, mix, Theme12Palette } from './kit';
+import { cdnImg } from '../shared/cdnImage';
 
 export interface TableProps {
   tournament: { primaryColor?: string; secondaryColor?: string; [k: string]: any };
@@ -121,7 +122,7 @@ const LeaderCard = memo(({ team }: { team: SortedTeam | undefined }) => {
       <div style={{ position: 'absolute', left: 8, top: 2, fontFamily: FONT_HEAD, fontWeight: 800, fontStyle: 'italic', fontSize: 62, lineHeight: 1, color: WHITE, textShadow: '0 3px 10px rgba(0,0,0,.45)' }}>#1</div>
       {/* band */}
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 34, display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px', background: `linear-gradient(90deg, ${mix(pal.gold, '#000000', 0.35)} 0%, ${pal.gold} 100%)` }}>
-        {team.teamFlag && <img src={team.teamFlag} alt="" style={{ height: 18, width: 26, objectFit: 'cover' }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />}
+        {team.teamFlag && <img src={cdnImg(team.teamFlag, 'flag')} alt="" style={{ height: 18, width: 26, objectFit: 'cover' }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />}
         <TeamLogo logo={team.teamLogo} fallback="/def_logo.png" alt="" style={{ height: 26, width: 26, objectFit: 'contain' }} />
         <span style={{ fontFamily: FONT_HEAD, fontWeight: 800, fontSize: 26, color: WHITE, letterSpacing: '0.02em', lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{tagOf(team)}</span>
       </div>
@@ -150,7 +151,7 @@ const Cells = memo(({ team, rank, rowH }: { team: any; rank: number; rowH: numbe
         {firing ? <span style={{ fontSize: Math.round(rowH * 0.45) }}>●</span> : rank}
       </div>
       <div style={{ ...cell, width: COL.flag, opacity: dead ? 0.4 : 1 }}>
-        {team.teamFlag ? <img src={team.teamFlag} alt="" style={{ width: 20, height: 13, objectFit: 'cover' }} onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} /> : null}
+        {team.teamFlag ? <img src={cdnImg(team.teamFlag, 'flag')} alt="" style={{ width: 20, height: 13, objectFit: 'cover' }} onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} /> : null}
       </div>
       <div style={{ ...cell, width: COL.logo, padding: 3, boxSizing: 'border-box', filter: dead ? 'grayscale(1)' : 'none', opacity: dead ? 0.45 : 1 }}>
         <TeamLogo logo={team.teamLogo} fallback="/def_logo.png" alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />

@@ -1,4 +1,6 @@
 /* eslint-disable no-restricted-globals */
+// Separate bundle: silence its console in production too (must stay first).
+import '../../silenceConsole';
 // Background removal runs here, off the main thread. The library (and its
 // onnxruntime) is imported lazily on the first job; its model + wasm come
 // from IMG.LY's CDN and stay in the browser cache — never from our servers.

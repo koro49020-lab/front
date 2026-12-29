@@ -6,6 +6,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FONT_HEAD, WHITE, palette, previewBtn, hexA } from '../kit';
 import { ContextPill, EASE } from '../screen';
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Props {
   tournament: { primaryColor?: string; secondaryColor?: string; torLogo?: string };
@@ -46,7 +47,7 @@ const Intro: React.FC<Props> = ({ tournament, round, match }) => {
             />
             {tournament?.torLogo && (
               <motion.img
-                src={tournament.torLogo}
+                src={cdnImg(tournament.torLogo, 'torLogo')}
                 alt=""
                 initial={{ opacity: 0, y: -16 }}
                 animate={{ opacity: 1, y: 0 }}

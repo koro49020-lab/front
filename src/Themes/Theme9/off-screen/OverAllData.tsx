@@ -6,6 +6,7 @@ import {
 } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 /* FOREST — Overall Standings.
    Data preserved: computeRankedStandings(matchDatas), or the overallData
@@ -600,7 +601,7 @@ const LeaderBand: React.FC<{ team: Row; second?: Row; tournament: Tournament; ru
   const faces = [
     // 1 — grove: tournament logo
     <div key="g" style={{ position: 'absolute', inset: 0, background: groveBg(pal), display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 40 }}>
-      <img src={tournament.torLogo || '/def_logo.png'} alt="" style={{ width: 170, height: 170, maxWidth: 'none', objectFit: 'contain', ...pop(st[0], 250) }} />
+      <img src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'} alt="" style={{ width: 170, height: 170, maxWidth: 'none', objectFit: 'contain', ...pop(st[0], 250) }} />
       <span style={{ fontSize: 76, letterSpacing: '0.12em', color: WHITE, textShadow: SHADOW, ...rise(st[0], 350) }}>OVERALL STANDINGS</span>
     </div>,
     // 2 — canopy: the leader's logo plate
@@ -1019,7 +1020,7 @@ const ColumnPanel: React.FC<{
 
   const faces = [
     <div key="g" style={{ position: 'absolute', inset: 0, background: groveBg(pal), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <img src={tournament.torLogo || '/def_logo.png'} alt="" style={{ width: 200, height: 200, maxWidth: 'none', objectFit: 'contain', ...pop(st[0], 250) }} />
+      <img src={cdnImg(tournament.torLogo, 'torLogo') || '/def_logo.png'} alt="" style={{ width: 200, height: 200, maxWidth: 'none', objectFit: 'contain', ...pop(st[0], 250) }} />
     </div>,
     <div key="c" style={{ position: 'absolute', inset: 0, background: canopyBg(pal, side === 'left' ? 115 : 245), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>

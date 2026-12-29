@@ -6,18 +6,48 @@
 // the same moment. A team with no real flag never subscribes and just shows
 // its logo, exactly as before.
 //
-// The swap is a fade-through on the ONE existing element (fade out, swap src,
-// fade in) using the Web Animations API. Nothing is added to the DOM and no
-// inline style is written, so the caller's layout, classes and opacity
-// (e.g. `opacity-40` watermarks) are untouched — the fade animates from the
-// element's own computed opacity down to 0 and back.
+// The swap plays on the ONE existing element (effect out, swap src, effect
+// in) using the Web Animations API, with the SWITCH FLAGS EFFECT picked on
+// DisplayHud (Themes/shared/logoEffects.ts, the same list as the tournament
+// logo GIF; default fade). Nothing is added to the DOM, so the caller's
+// layout, classes and opacity (e.g. `opacity-40` watermarks) are untouched —
+// the effect scales from the element's own computed opacity and keeps its
+// computed transform in front. An SVG <image> gets transform-box: fill-box
+// for the length of the swap only, so it turns around its own centre.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { cdnImg, directFromRelay, type CdnVariant } from '../cdnImage';
+import { DEFAULT_LOGO_EFFECT, logoEffectOf, toKeyframes, type LogoEffect } from '../logoEffects';
 
 /** Default time the logo and the flag each stay (SWITCH FLAGS seconds on DisplayHud). */
 export const LOGO_FLAG_DEFAULT_SECONDS = 5;
 export const LOGO_FLAG_PERIOD_MS = LOGO_FLAG_DEFAULT_SECONDS * 1000;
+/** Each half of the swap (effect out, effect in). */
 const FADE_MS = 350;
+
+type Animatable = Element & { animate?: Element['animate']; style?: CSSStyleDeclaration };
+
+/**
+ * SVG <image>: transforms turn around the view box's corner unless the box is
+ * the element's own, so set it for the length of the swap. Returns the undo.
+ */
+function svgOwnBox(el: Animatable): () => void {
+  if (typeof SVGElement === 'undefined' || !(el instanceof SVGElement) || !el.style) return () => {};
+  const style = el.style;
+  const before = style.getPropertyValue('transform-box');
+  style.setProperty('transform-box', 'fill-box');
+  return () => { if (before) style.setProperty('transform-box', before); else style.removeProperty('transform-box'); };
+}
+
+/** Keyframes for one half, from the element's own opacity and transform. */
+function swapKeyframes(el: Element, effect: LogoEffect, role: 'out' | 'in'): Keyframe[] {
+  const cs = getComputedStyle(el);
+  const baseOpacity = Number(cs.opacity);
+  return toKeyframes(effect, role, {
+    baseOpacity: Number.isFinite(baseOpacity) ? baseOpacity : 1,
+    baseTransform: cs.transform || 'none',
+  });
+}
 
 /** 1-60 whole seconds; anything else = the default. */
 export const logoFlagSeconds = (v: unknown): number => {
@@ -64,13 +94,18 @@ function setPeriod(seconds: number) {
 }
 
 // --- SWITCH FLAGS (DisplayHud) ---------------------------------------------
-// The account-wide on/off for all of the above. Off = every theme shows the
-// logo only. overlaySync.ts feeds it from the overlay-sync answer and from the
+// The account-wide 3-way mode for all of the above: LOGO + FLAG (alternate on
+// the timer), FLAGS (flag only) or LOGO (logo only). overlaySync.ts feeds it from the overlay-sync answer and from the
 // `publicDataInvalidated` push with reason 'logoFlag' (overlaySync.controller.js
 // setLogoFlag); the newest `stamp` wins. Kept in localStorage so an OBS reload
 // paints right on its first frame. On until told otherwise.
 const SWITCH_KEY = 'logoFlagSwitch:v1';
-let switchOn = true;
+/** SWITCH FLAGS 3-way: logo <-> flag on the timer, flag only, or logo only. */
+export type LogoFlagMode = 'switch' | 'flag' | 'logo';
+/** `mode` if valid; older answers without it: on:false = 'logo', else 'switch'. */
+export const logoFlagModeOf = (v: { mode?: unknown; on?: unknown } | null | undefined): LogoFlagMode =>
+  v?.mode === 'switch' || v?.mode === 'flag' || v?.mode === 'logo' ? v.mode : v?.on === false ? 'logo' : 'switch';
+let switchMode: LogoFlagMode = 'switch';
 let switchStamp = -1;
 // Two more DisplayHud switches ride the same stored setting and push
 // (overlaySync.controller.js logoFlagShape): #1 STATS on LiveStats, and
@@ -78,35 +113,41 @@ let switchStamp = -1;
 export type HighlightMode = 'mvp' | 'stats';
 let topStatsOn = false;
 let highlightMode: HighlightMode = 'mvp';
+// SWITCH FLAGS EFFECT: how the logo and the flag change into each other.
+let switchEffect: LogoEffect = DEFAULT_LOGO_EFFECT;
 const switchSubscribers = new Set<() => void>();
 
 try {
   const stored = JSON.parse(localStorage.getItem(SWITCH_KEY) || 'null');
   if (stored && typeof stored.on === 'boolean') {
-    switchOn = stored.on;
+    switchMode = logoFlagModeOf(stored);
     switchStamp = Number(stored.stamp) || 0;
     periodMs = logoFlagSeconds(stored.seconds) * 1000;
     topStatsOn = stored.topStats === true;
     highlightMode = stored.highlight === 'stats' ? 'stats' : 'mvp';
+    switchEffect = logoEffectOf(stored.effect);
   }
 } catch { /* storage unavailable */ }
 
-/** Applies an `{ on, seconds, topStats, highlight, stamp }` answer or push; older than what is held is ignored. */
+/** Applies an `{ on, mode, seconds, effect, topStats, highlight, stamp }` answer or push; older than what is held is ignored. */
 export function applyLogoFlagSetting(raw: unknown): void {
-  const v = raw as { on?: unknown; seconds?: unknown; stamp?: unknown; topStats?: unknown; highlight?: unknown } | null;
+  const v = raw as { on?: unknown; mode?: unknown; seconds?: unknown; stamp?: unknown; topStats?: unknown; highlight?: unknown; effect?: unknown } | null;
   if (!v || typeof v.on !== 'boolean') return;
+  const nextMode = logoFlagModeOf(v);
   const stamp = Number(v.stamp) || 0;
   if (stamp < switchStamp) return;
   switchStamp = stamp;
   const seconds = logoFlagSeconds(v.seconds);
   const nextTop = v.topStats === true;
   const nextHl: HighlightMode = v.highlight === 'stats' ? 'stats' : 'mvp';
+  const nextEffect = logoEffectOf(v.effect);
   try {
-    localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: v.on, seconds, stamp, topStats: nextTop, highlight: nextHl }));
+    localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: nextMode !== 'logo', mode: nextMode, seconds, effect: nextEffect, stamp, topStats: nextTop, highlight: nextHl }));
   } catch { /* storage unavailable */ }
   setPeriod(seconds);
-  if (v.on === switchOn && nextTop === topStatsOn && nextHl === highlightMode) return;
-  switchOn = v.on;
+  if (nextMode === switchMode && nextTop === topStatsOn && nextHl === highlightMode && nextEffect === switchEffect) return;
+  switchMode = nextMode;
+  switchEffect = nextEffect;
   topStatsOn = nextTop;
   highlightMode = nextHl;
   switchSubscribers.forEach((fn) => fn());
@@ -116,12 +157,19 @@ function subscribeSwitch(cb: () => void) {
   switchSubscribers.add(cb);
   return () => { switchSubscribers.delete(cb); };
 }
-const getSwitch = () => switchOn;
-const getSwitchServer = () => true;
+const getMode = () => switchMode;
+const getModeServer = (): LogoFlagMode => 'switch';
 const getTopStats = () => topStatsOn;
 const getTopStatsServer = () => false;
 const getHighlight = () => highlightMode;
 const getHighlightServer = (): HighlightMode => 'mvp';
+const getEffect = () => switchEffect;
+const getEffectServer = (): LogoEffect => DEFAULT_LOGO_EFFECT;
+
+/** DisplayHud SWITCH FLAGS EFFECT: how a logo and its flag change into each other. */
+export function useLogoFlagEffect(): LogoEffect {
+  return useSyncExternalStore(subscribeSwitch, getEffect, getEffectServer);
+}
 
 /** DisplayHud #1 STATS: LiveStats shows the leading team's stats while on. */
 export function useTopStatsOn(): boolean {
@@ -133,15 +181,26 @@ export function useHighlightMode(): HighlightMode {
   return useSyncExternalStore(subscribeSwitch, getHighlight, getHighlightServer);
 }
 
-/** Whether SWITCH FLAGS is on (logo ↔ flag alternation allowed). */
-export function useLogoFlagSwitchEnabled(): boolean {
-  return useSyncExternalStore(subscribeSwitch, getSwitch, getSwitchServer);
+/** The SWITCH FLAGS mode: 'switch' (logo ↔ flag on the timer), 'flag' (flag only), 'logo' (logo only). */
+export function useLogoFlagMode(): LogoFlagMode {
+  return useSyncExternalStore(subscribeSwitch, getMode, getModeServer);
 }
 
-/** true while the global clock is in its "show flag" half. Off (false) when disabled or SWITCH FLAGS is off. */
+/** Whether SWITCH FLAGS shows flags at all (switch or flag only). */
+export function useLogoFlagSwitchEnabled(): boolean {
+  return useLogoFlagMode() !== 'logo';
+}
+
+const getOn = () => true;
+/**
+ * true while the flag should show: always in 'flag' mode, the global clock's
+ * "show flag" half in 'switch' mode, never in 'logo' mode or when disabled.
+ */
 export function useLogoFlagPhase(enabled = true): boolean {
-  const on = useLogoFlagSwitchEnabled() && enabled;
-  return useSyncExternalStore(on ? subscribe : subscribeNone, on ? getPhase : getOff, getOff);
+  const mode = useLogoFlagMode();
+  const clock = enabled && mode === 'switch';
+  const always = enabled && mode === 'flag';
+  return useSyncExternalStore(clock ? subscribe : subscribeNone, clock ? getPhase : always ? getOn : getOff, getOff);
 }
 
 // --- flag filtering --------------------------------------------------------
@@ -157,54 +216,83 @@ export interface LogoFlagSwitch<T extends Element> {
   ref: React.RefObject<T | null>;
   /** The flag URL while the flag is showing, else null (show the logo). */
   flagSrc: string | null;
-  /** Call from the element's onError while flagSrc is showing: stops switching for that flag. */
-  dropFlag: () => void;
+  /** Call from the element's onError while flagSrc is showing (with the element's current src): stops switching for that flag. */
+  dropFlag: (current?: string | null) => void;
 }
 
-export function useLogoFlagSwitch<T extends Element>(flagIn: unknown): LogoFlagSwitch<T> {
+/**
+ * `variant`: render (and preload) the flag as that sized CDN variant, through
+ * the local relay on overlay routes (Themes/shared/cdnImage.ts); a relay
+ * failure retries the direct variant before the flag is dropped. Omitted =
+ * the flag URL exactly as given (Designer renderer).
+ */
+export function useLogoFlagSwitch<T extends Element>(flagIn: unknown, variant?: CdnVariant): LogoFlagSwitch<T> {
   const flag = realFlag(flagIn);
   const [brokenFlag, setBrokenFlag] = useState('');
+  const [directFlag, setDirectFlag] = useState('');
+  const wrapped = variant && flag ? String(cdnImg(flag, variant)) : flag;
+  const relayDirect = directFromRelay(wrapped);
+  const shown = relayDirect && directFlag === flag ? relayDirect : wrapped;
   const active = !!flag && brokenFlag !== flag;
   const wantFlag = useLogoFlagPhase(active);
-  const [showFlag, setShowFlag] = useState(false);
+  // Start on the current phase, so 'flag' mode paints the flag on the first frame.
+  const [showFlag, setShowFlag] = useState(() => active && wantFlag);
+  const effect = useLogoFlagEffect();
   const ref = useRef<T | null>(null);
   const fadedOut = useRef<Animation | null>(null);
+  const undoBox = useRef<(() => void) | null>(null);
 
   // Warm the browser cache so the swap mid-fade doesn't show a blank frame.
   useEffect(() => {
     if (!active) return;
     const img = new Image();
-    img.src = flag;
-  }, [active, flag]);
+    img.src = shown;
+  }, [active, shown]);
 
-  // Phase changed: fade the current image out, then swap.
+  // Phase changed: play the effect's "out" half on the current image, then swap.
   useEffect(() => {
     const target = active && wantFlag;
     if (target === showFlag) return;
-    const el = ref.current as (Element & { animate?: Element['animate'] }) | null;
-    if (!el || typeof el.animate !== 'function') { setShowFlag(target); return; }
-    const base = getComputedStyle(el).opacity || '1';
-    const out = el.animate([{ opacity: base }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in', fill: 'forwards' });
+    const el = ref.current as Animatable | null;
+    if (!el || typeof el.animate !== 'function' || effect === 'none') { setShowFlag(target); return; }
+    undoBox.current?.();
+    undoBox.current = svgOwnBox(el);
+    const out = el.animate(swapKeyframes(el, effect, 'out'), { duration: FADE_MS, easing: 'linear', fill: 'forwards' });
     let done = false;
     out.onfinish = () => { done = true; fadedOut.current = out; setShowFlag(target); };
-    return () => { if (!done) out.cancel(); };
-  }, [active, wantFlag, showFlag]);
+    return () => {
+      if (done) return;
+      out.cancel();
+      undoBox.current?.();
+      undoBox.current = null;
+    };
+  }, [active, wantFlag, showFlag, effect]);
 
-  // Swapped: drop the held fade-out and fade the new image back in.
+  // Swapped: drop the held "out" pose and play the "in" half on the new image.
   useLayoutEffect(() => {
     const out = fadedOut.current;
     if (!out) return;
     fadedOut.current = null;
     out.cancel();
-    const el = ref.current;
-    if (!el || typeof (el as any).animate !== 'function') return;
-    const base = getComputedStyle(el).opacity || '1';
-    el.animate([{ opacity: 0 }, { opacity: base }], { duration: FADE_MS, easing: 'ease-out' });
+    const el = ref.current as Animatable | null;
+    const undo = () => { if (undoBox.current) { undoBox.current(); undoBox.current = null; } };
+    if (!el || typeof el.animate !== 'function') { undo(); return; }
+    const anim = el.animate(swapKeyframes(el, effect, 'in'), { duration: FADE_MS, easing: 'linear' });
+    anim.onfinish = undo;
+    anim.oncancel = undo;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showFlag]);
+
+  useEffect(() => () => { undoBox.current?.(); undoBox.current = null; }, []);
 
   return {
     ref,
-    flagSrc: active && showFlag ? flag : null,
-    dropFlag: () => setBrokenFlag(flag),
+    flagSrc: active && showFlag ? shown : null,
+    dropFlag: (current?: string | null) => {
+      // Relay copy failed: try the direct CDN variant once before giving up on
+      // the flag (unless the page-wide relay listener already did — current === direct).
+      if (relayDirect && shown !== relayDirect && current !== relayDirect) setDirectFlag(flag);
+      else setBrokenFlag(flag);
+    },
   };
 }

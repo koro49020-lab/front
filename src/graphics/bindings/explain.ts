@@ -107,10 +107,10 @@ export function explainBinding(scope: BindingScope, path: string): BindingExplan
     const status = (scope.status || {}) as { phase?: string; loading?: boolean };
     if (status.phase && PHASE_DOWN[status.phase]) return miss('disconnected', `The live data source is down (${PHASE_DOWN[status.phase]}). The value comes back when it reconnects.`);
     if (status.loading) return miss('loading', 'The live data is still loading.');
-    if (root === 'tournament' && rootValue === null) return miss('no-selection', 'No tournament is selected. Pick one in the LIVE DATA bar, or switch to SIMULATION.');
-    if (root === 'round' && rootValue === null) return miss('no-selection', 'No round is selected. Pick one in the LIVE DATA bar, or switch to SIMULATION.');
+    if (root === 'tournament' && rootValue === null) return miss('no-selection', 'No tournament is selected. Pick one in the Test bar ▸ Live (the LIVE DATA bar), or switch to SIMULATION.');
+    if (root === 'round' && rootValue === null) return miss('no-selection', 'No round is selected. Pick one in the Test bar ▸ Live (the LIVE DATA bar), or switch to SIMULATION.');
     if ((root === 'match' || root === 'matchData') && rootValue === null) {
-      return miss('no-selection', 'No match is selected. Select the match in the dashboard (the overlay follows it), or pin one in the LIVE DATA bar.');
+      return miss('no-selection', 'No match is selected. Select the match in the dashboard (the overlay follows it), or pin one in the Test bar ▸ Live (the LIVE DATA bar).');
     }
   }
 

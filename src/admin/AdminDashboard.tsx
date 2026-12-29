@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { AdminUser } from "./adminApi";
-import { AdminDataProvider, useAdminData } from "./AdminDataContext";
+import { AdminDataProvider, useAdminData, storageLevel, storageWarningText, worstStorageLevel } from "./AdminDataContext";
 import { Screen, Button, Spinner, Card, Banner } from "./ui";
 import OverviewPanel from "./OverviewPanel";
 import UsersPanel from "./UsersPanel";
@@ -21,8 +21,15 @@ const SECTION_LABEL: Record<Section, string> = {
 };
 
 const DashboardInner: React.FC<{ user: AdminUser; onSignOut: () => void }> = ({ user, onSignOut }) => {
-  const { loading, error, overview } = useAdminData();
+  const { loading, error, overview, storage } = useAdminData();
   const [section, setSection] = useState<Section>("overview");
+  const storageWorst = worstStorageLevel(storage);
+  const storageAlerts = (storage?.clusters || []).filter((c) => storageLevel(c) !== "ok");
+  const openStorage = () => {
+    setSection("overview");
+    // After the overview section un-hides.
+    setTimeout(() => document.getElementById("admin-storage-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  };
 
   // Only the very first load blocks the UI. A later Refresh keeps every
   // section mounted (expand/scroll state preserved) and just swaps the data.
@@ -65,6 +72,20 @@ const DashboardInner: React.FC<{ user: AdminUser; onSignOut: () => void }> = ({ 
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-4">
         {error && <Banner tone="error">{error}</Banner>}
+        {storageWorst !== "ok" && (
+          <Banner tone={storageWorst === "critical" ? "error" : "warn"}>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span>
+                <strong className="text-[#F4F2EE]">Database storage {storageWorst === "critical" ? "critical" : "warning"}.</strong>{" "}
+                {storageAlerts.length ? storageWarningText(storageAlerts[0]) : "A database cluster is filling up."}
+                {storageAlerts.length > 1 && ` (+${storageAlerts.length - 1} more)`}
+              </span>
+              <button type="button" onClick={openStorage} className="ap-mono text-[11px] tracking-[0.15em] uppercase underline text-[#F4F2EE]">
+                View storage
+              </button>
+            </div>
+          </Banner>
+        )}
 
         {firstLoad ? (
           <Card className="p-6">

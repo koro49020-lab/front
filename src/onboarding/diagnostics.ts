@@ -45,6 +45,6 @@ export async function checkRelay(probe: (origin?: string) => Promise<boolean> = 
   return {
     tone: 'warn',
     title: 'Desktop app not detected on this PC',
-    detail: `Nothing answers at ${RELAY_ORIGIN}. Open the ScoreSync desktop app and sign in. If it is open, restart it; a firewall or another program on port 8787 can also block it.`,
+    detail: `Nothing answers at ${RELAY_ORIGIN}. Open the ScoreSync desktop app and sign in. If it is open, restart it; a firewall or another program on port 8788 can also block it.`,
   };
 }

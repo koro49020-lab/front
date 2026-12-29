@@ -39,7 +39,7 @@ export interface EngineTransport {
   release(): void;
 }
 
-export const DEFAULT_RELAY_ORIGIN = 'http://127.0.0.1:8787';
+export const DEFAULT_RELAY_ORIGIN = 'http://127.0.0.1:8788';
 
 /** Decode a bulk body: MessagePack normally, JSON when a backend without Redis serves it. */
 export function decodeBulkBody(buf: Uint8Array, contentType: string | null | undefined): any {

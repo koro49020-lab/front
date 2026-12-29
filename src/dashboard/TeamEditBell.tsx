@@ -9,7 +9,8 @@
 // and decide them together, or approve everything waiting.
 //
 // The header holds this account's team-update link (copy / make a new one).
-// One request when the page opens, then live: the server pushes
+// One request when the page opens (cached for a minute across page changes,
+// see fetchBell), then live: the server pushes
 // teamEditRequested / teamEditDecided to this account's socket room; a new
 // request also pops a short toast.
 
@@ -146,9 +147,37 @@ function diffLines(e: TeamEdit): React.ReactNode[] {
 
 const selKey = (e: TeamEdit) => `${e.kind}:${e.id}`;
 
+// Module cache (same pattern as playerRoles.tsx): the bell lives in the Navbar,
+// which remounts on every page change, so without this each navigation was a
+// GET /team-edits. A mount reuses the last answer for BELL_TTL_MS; socket
+// pushes (teamEditRequested / teamEditDecided) and the user's own approve /
+// reject force a fresh load. Keyed by the signed-in token so an account switch
+// never shows the previous account's list.
+const BELL_TTL_MS = 60_000;
+interface BellData { edits: TeamEdit[]; pending: number }
+let bellCache: { key: string; at: number; data: BellData } | null = null;
+let bellInflight: { key: string; p: Promise<BellData> } | null = null;
+
+const bellKey = () => { try { return String(JSON.parse(localStorage.getItem('user') || 'null')?.token || ''); } catch { return ''; } };
+
+function fetchBell(force: boolean): Promise<BellData> {
+  const key = bellKey();
+  if (!force && bellCache && bellCache.key === key && Date.now() - bellCache.at < BELL_TTL_MS) return Promise.resolve(bellCache.data);
+  if (!force && bellInflight && bellInflight.key === key) return bellInflight.p;
+  const p = api.get('/team-edits').then(({ data }) => {
+    const list: TeamEdit[] = Array.isArray(data?.edits) ? data.edits.map((e: any) => ({ kind: 'edit', ...e })) : [];
+    const out: BellData = { edits: list, pending: Number(data?.pendingCount) || 0 };
+    if (bellKey() === key) bellCache = { key, at: Date.now(), data: out };
+    return out;
+  }).finally(() => { if (bellInflight?.p === p) bellInflight = null; });
+  bellInflight = { key, p };
+  return p;
+}
+
 const TeamEditBell: React.FC = () => {
-  const [edits, setEdits] = useState<TeamEdit[]>([]);
-  const [pending, setPending] = useState(0);
+  const warm = bellCache && bellCache.key === bellKey() ? bellCache.data : null;
+  const [edits, setEdits] = useState<TeamEdit[]>(warm?.edits || []);
+  const [pending, setPending] = useState(warm?.pending || 0);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -159,13 +188,12 @@ const TeamEditBell: React.FC = () => {
   const signedIn = (() => { try { return !!JSON.parse(localStorage.getItem('user') || 'null')?.token; } catch { return false; } })();
   const link = useTeamEditLink(signedIn && open);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = true) => {
     if (!signedIn) return;
     try {
-      const { data } = await api.get('/team-edits');
-      const list: TeamEdit[] = Array.isArray(data?.edits) ? data.edits.map((e: any) => ({ kind: 'edit', ...e })) : [];
+      const { edits: list, pending: count } = await fetchBell(force);
       setEdits(list);
-      setPending(Number(data?.pendingCount) || 0);
+      setPending(count);
       // Drop ticks for anything no longer pending.
       const live = new Set(list.filter(e => e.status === 'pending').map(selKey));
       setSelected(prev => new Set(Array.from(prev).filter(k => live.has(k))));
@@ -179,7 +207,7 @@ const TeamEditBell: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void load();
+    void load(false); // mount: cached answer if under a minute old
     const onRequested = (p: any) => {
       void load();
       const who = p?.submitterName ? ` — from ${p.submitterName}${p.submitterTeamName ? ` (${p.submitterTeamName})` : ''}` : '';

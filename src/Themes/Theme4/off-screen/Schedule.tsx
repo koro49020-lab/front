@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { isWinningPlacement } from '../../shared/hooks/officialStandings';
 import { TeamLogoSvg } from '../../shared/components/TeamLogo';
+import { siteImg } from '../../shared/cdnImage';
 // NOTE: the own-REST fetch fallback removed — PublicThemeRenderer always
 // supplies `matches`/`matchDatas` as props for this view.
 
@@ -62,13 +63,13 @@ interface MatchItemProps {
 const getMapImage = (mapName?: string) => {
   switch (mapName?.toLowerCase()) {
     case "erangel":
-      return "/theme4assets/eragnel.png";
+      return siteImg("/theme4assets/eragnel.png");
     case "miramar":
-      return "/theme4assets/mirmar.png";
+      return siteImg("/theme4assets/mirmar.png");
     case "sanhok":
-      return "/theme4assets/sanhok.png";
+      return siteImg("/theme4assets/sanhok.png");
     case "rondo":
-      return "/theme4assets/rondo.png";
+      return siteImg("/theme4assets/rondo.png");
     case "bermuda":
       return "https://res.cloudinary.com/dqckienxj/image/upload/f_auto,q_auto/v1761360885/bermuda_axt2w0.jpg";
     case "alpine":

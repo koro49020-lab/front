@@ -1,4 +1,5 @@
 import React from "react";
+import { cdnImg } from '../../shared/cdnImage';
 
 interface Tournament {
   _id: string;
@@ -107,7 +108,7 @@ MATCH {match?.matchNo} / {totalMatches}
 
       {tournament.torLogo && (
         <img
-          src={tournament.torLogo}
+          src={cdnImg(tournament.torLogo, 'torLogo')}
           alt="Tournament Logo"
           style={{
             position: 'absolute',

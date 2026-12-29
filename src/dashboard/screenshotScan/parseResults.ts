@@ -2,8 +2,8 @@
 // (findRows .. parseScreenshotWords) is unchanged; matching runs against the
 // UID directory of the current match instead of slotlist rosters.
 import type { OcrWord } from './ocr';
-import type { DirectoryTeam, OcrRow } from './types';
-import { makeId, nameSimilarity } from './util';
+import type { DirectoryTeam, OcrRow, Rect } from './types';
+import { makeId, playerNameSimilarity } from './util';
 
 /**
  * Turns OCR words from a result screenshot into player rows.
@@ -14,7 +14,8 @@ import { makeId, nameSimilarity } from './util';
  * one or more columns.
  */
 
-const ELIM_RE = /[ec]?l[il1|!]m[il1|!]n/i;
+// "eliminations" as OCR mangles it: "elimmation", "ehmination", "Uelunmmations".
+const ELIM_RE = /[ec]?l[il1|!]m[il1|!]n|m[il1|!]nat|nat[il1|!]on|[il1|!]m+[il1|!]?nat|[eh]m[il1|!]nat/i;
 const LEADING_KILLS_RE = /^([0-9OoDUlIi|!SZBJbGAT]{1,2})(?=[ec]?l[il1|!]m)/;
 
 const DIGIT_FIXES: Record<string, string> = {
@@ -46,10 +47,12 @@ interface RawRow {
   y: number;
   h: number;
   used: Set<OcrWord>;
+  nameRect: Rect;
+  killsRect: Rect;
 }
 
 /** Finds every "<name> <N> eliminations" row among the words. */
-function findRows(words: OcrWord[]): RawRow[] {
+function findRows(words: OcrWord[], imageWidth: number): RawRow[] {
   const rows: RawRow[] = [];
 
   for (const elim of words) {
@@ -74,20 +77,32 @@ function findRows(words: OcrWord[]): RawRow[] {
         killsWord = candidate;
       }
     }
-    if (kills == null || !killsWord) continue;
+    // Kill count not read at all: keep the row anyway — its number is re-read
+    // from the area just left of "eliminations" (ocr.ts) — with a stand-in
+    // word for that area.
+    if (kills == null || !killsWord) {
+      kills = 0;
+      killsWord = { text: '', confidence: 0, x0: elim.x0 - h * 1.1, y0: elim.y0, x1: elim.x0 - 1, y1: elim.y1 };
+    }
 
     // Name: walk left from the kills number, chaining words separated by
     // normal spacing. The first gap can be wide (names are left-aligned,
     // kills right-aligned).
+    // Nothing in the kill-count zone just left of "eliminations" is part of a
+    // name (a stray "3" or "el" fragment there would otherwise become one).
+    const nameEdge = Math.min(killsWord.x0, elim.x0 - h * 1.8);
     const used = new Set<OcrWord>([elim, killsWord]);
     const leftWords = words
-      .filter((w) => sameLine(w) && !used.has(w) && w.x1 <= killsWord!.x0 + 2)
+      .filter((w) => sameLine(w) && !used.has(w) && w.x1 <= nameEdge + 2)
       .sort((a, b) => b.x1 - a.x1);
     const nameWords: OcrWord[] = [];
-    let edge = killsWord.x0;
+    let edge = nameEdge;
     for (const w of leftWords) {
       const gap = edge - w.x1;
-      const maxGap = nameWords.length === 0 ? h * 14 : h * 1.3;
+      // Names are left-aligned and kills right-aligned in a wide panel: on a
+      // full-size phone screenshot that first gap is ~30% of the width.
+      // Later gaps: word spacing, or "GOAT · SOHAN" where OCR dropped the dot.
+      const maxGap = nameWords.length === 0 ? Math.max(h * 14, imageWidth * 0.32) : h * 2.4;
       if (gap > maxGap) break;
       nameWords.unshift(w);
       used.add(w);
@@ -95,7 +110,30 @@ function findRows(words: OcrWord[]): RawRow[] {
     }
     if (nameWords.length === 0) continue;
 
+    const nTop = Math.min(...nameWords.map((w) => w.y0));
+    const nBottom = Math.max(...nameWords.map((w) => w.y1));
+    const nh = nBottom - nTop;
+    const nameRect = {
+      x0: nameWords[0].x0 - nh * 0.3,
+      y0: nTop - nh * 0.25,
+      // Past the last word read: OCR often drops a trailing symbol/CJK glyph.
+      x1: Math.min(nameWords[nameWords.length - 1].x1 + nh * 1.2, killsWord.x0 - h * 0.5),
+      y1: nBottom + nh * 0.25,
+    };
+    // A search area around where "eliminations" starts: the number is right-
+    // aligned with it ("1 elimination" is shorter, so its "1" sits further
+    // right), and a half-read word ("iminations") starts late. ocr.ts finds
+    // the number inside it as the first glyph cluster before a space.
+    const killsRect = {
+      x0: Math.min(killsWord.x0, elim.x0) - h * 2.2,
+      y0: Math.min(killsWord.y0, elim.y0) - h * 0.25,
+      x1: elim.x0 + h * 1.2,
+      y1: Math.max(killsWord.y1, elim.y1) + h * 0.25,
+    };
+
     rows.push({
+      nameRect,
+      killsRect,
       name: nameWords.map((w) => w.text).join(' '),
       kills,
       killsX: killsWord.x0,
@@ -106,7 +144,15 @@ function findRows(words: OcrWord[]): RawRow[] {
     });
   }
 
-  return rows;
+  // One line, one row: a line can match twice (a split "elimi nations", or a
+  // stand-in row from ocr.ts next to a row the page pass did read). Keep the
+  // row whose kill count / name the page pass read.
+  const score = (r: RawRow) => (Array.from(r.used).some((w) => w.confidence > 0 && w.text) ? 1 : 0) + r.name.length / 100;
+  const kept: RawRow[] = [];
+  for (const r of [...rows].sort((a, b) => score(b) - score(a))) {
+    if (!kept.some((k) => Math.abs(k.y - r.y) < Math.min(k.h, r.h) * 0.9 && Math.abs(k.killsX - r.killsX) < imageWidth * 0.08)) kept.push(r);
+  }
+  return kept;
 }
 
 /** Groups rows into columns by the x position of their kills numbers. */
@@ -126,6 +172,7 @@ function splitColumns(rows: RawRow[], imageWidth: number): RawRow[][] {
 interface RowGroup {
   rows: RawRow[];
   rank?: number;
+  rankRect?: Rect;
 }
 
 /** Splits a column into team blocks of up to 4, anchored on big rank digits when found. */
@@ -143,7 +190,9 @@ function groupColumn(column: RawRow[], words: OcrWord[], usedWords: Set<OcrWord>
         !usedWords.has(w) &&
         /^\d{1,2}$/.test(w.text) &&
         height(w) >= textHeight * 1.3 &&
-        w.x1 < nameLeft &&
+        (w.x0 + w.x1) / 2 < nameLeft &&
+        // …and close to THIS column (not the rank of the column to its left).
+        (w.x0 + w.x1) / 2 > nameLeft - rowSpacing * 3 &&
         centerY(w) > top &&
         centerY(w) < bottom
     )
@@ -157,17 +206,18 @@ function groupColumn(column: RawRow[], words: OcrWord[], usedWords: Set<OcrWord>
   const leftovers: RawRow[] = [];
 
   if (anchors.length > 0) {
+    // A block's rank number is drawn at the block's vertical middle, and
+    // blocks are the same height: a row belongs to the anchor whose band
+    // (halfway to the neighbouring anchors) holds it. Nearest-anchor alone
+    // ties for a block's last row.
     const claims = column.map((row) => {
       let best = -1;
-      let bestDy = Infinity;
       anchors.forEach((a, i) => {
-        const dy = Math.abs(row.y - a.y);
-        if (dy < bestDy) {
-          bestDy = dy;
-          best = i;
-        }
+        const top = i === 0 ? a.y - rowSpacing * 2.2 : (anchors[i - 1].y + a.y) / 2;
+        const bottom = i === anchors.length - 1 ? a.y + rowSpacing * 2.2 : (a.y + anchors[i + 1].y) / 2;
+        if (row.y >= top && row.y < bottom) best = i;
       });
-      return { row, anchor: bestDy <= rowSpacing * 1.7 ? best : -1, dy: bestDy };
+      return { row, anchor: best, dy: best >= 0 ? Math.abs(row.y - anchors[best].y) : Infinity };
     });
     anchors.forEach((_, i) => {
       claims
@@ -220,14 +270,40 @@ function inferRanks(groups: RowGroup[]) {
 
 /** Parses one screenshot's words into rows (not yet matched to teams). */
 export function parseScreenshotWords(words: OcrWord[], imageWidth: number, shotKey: string): OcrRow[] {
-  const rawRows = findRows(words);
+  const rawRows = findRows(words, imageWidth);
   if (rawRows.length === 0) return [];
 
   const usedWords = new Set<OcrWord>();
   rawRows.forEach((r) => r.used.forEach((w) => usedWords.add(w)));
 
-  const groups = splitColumns(rawRows, imageWidth).flatMap((col) => groupColumn(col, words, usedWords));
+  const columns = splitColumns(rawRows, imageWidth);
+  // A name that starts right of where its column's names line up lost words
+  // at its start (or is indented): widen its re-read strip back to the column edge.
+  columns.forEach((col) => {
+    const left = median(col.map((r) => r.nameX));
+    col.forEach((r) => { if (r.nameX > left + r.h) r.nameRect = { ...r.nameRect, x0: left - r.h * 0.4 }; });
+  });
+  const groups = columns.flatMap((col) => groupColumn(col, words, usedWords));
   inferRanks(groups);
+  // Ranks only grow in reading order (left column, then right; top to
+  // bottom): a read that doesn't ("1" after 10 — the "11" glyphs merged) is
+  // the previous rank + 1.
+  for (let i = 1; i < groups.length; i++) {
+    if ((groups[i].rank ?? 0) <= (groups[i - 1].rank ?? 0)) groups[i].rank = (groups[i - 1].rank ?? 0) + 1;
+  }
+
+  // Where each block's big rank number sits: left of the names, over the
+  // block's height (a 2-player block is drawn as tall as a 4-player one).
+  groups.forEach((g) => {
+    const nameLeft = Math.min(...g.rows.map((r) => r.nameX));
+    const pitch = g.rows.length > 1 ? (g.rows[g.rows.length - 1].y - g.rows[0].y) / (g.rows.length - 1) : g.rows[0].h * 2.4;
+    g.rankRect = {
+      x0: nameLeft - imageWidth * 0.085,
+      y0: g.rows[0].y - pitch * 0.8,
+      x1: nameLeft - imageWidth * 0.012,
+      y1: g.rows[0].y + pitch * 3.8,
+    };
+  });
 
   return groups.flatMap((group, gi) =>
     group.rows.map((row) => ({
@@ -237,11 +313,21 @@ export function parseScreenshotWords(words: OcrWord[], imageWidth: number, shotK
       rank: group.rank,
       groupKey: `${shotKey}-${gi}`,
       similarity: 0,
+      nameRect: row.nameRect,
+      killsRect: row.killsRect,
+      rankRect: group.rankRect,
     }))
   );
 }
 
 const MATCH_THRESHOLD = 0.55;
+
+/** A row's name against a known one: the best of every reading of the row. */
+function rowSimilarity(read: string, known: string, alts?: string[]): number {
+  let best = playerNameSimilarity(read, known);
+  for (const a of alts || []) best = Math.max(best, playerNameSimilarity(a, known));
+  return best;
+}
 
 /**
  * Assigns each team block to the team whose known players best match its
@@ -262,7 +348,7 @@ export function matchRowsToTeams(rows: OcrRow[], teams: DirectoryTeam[]): OcrRow
       let score = 0;
       let sum = 0;
       for (const row of groupRows) {
-        const sim = Math.max(...team.players.map((p) => nameSimilarity(row.rawName, p.playerName)));
+        const sim = Math.max(...team.players.map((p) => rowSimilarity(row.rawName, p.playerName, row.altNames)));
         sum += sim;
         if (sim >= MATCH_THRESHOLD) score += 1;
       }
@@ -290,11 +376,11 @@ export function matchRowsToTeams(rows: OcrRow[], teams: DirectoryTeam[]): OcrRow
  */
 export function pairRowsWithTeam(groupRows: OcrRow[], team: DirectoryTeam, teamScore?: number): OcrRow[] {
   const bestScore = teamScore ?? groupRows.filter((row) =>
-    team.players.some((p) => nameSimilarity(row.rawName, p.playerName) >= MATCH_THRESHOLD)).length;
+    team.players.some((p) => rowSimilarity(row.rawName, p.playerName, row.altNames) >= MATCH_THRESHOLD)).length;
 
   // Greedy one-to-one assignment by highest similarity.
   const pairs = groupRows
-    .flatMap((row) => team.players.map((p) => ({ row, player: p, sim: nameSimilarity(row.rawName, p.playerName) })))
+    .flatMap((row) => team.players.map((p) => ({ row, player: p, sim: rowSimilarity(row.rawName, p.playerName, row.altNames) })))
     .sort((a, b) => b.sim - a.sim);
   const taken = new Set<string>();
   const assigned = new Map<string, { uId: string; sim: number }>();
@@ -311,12 +397,67 @@ export function pairRowsWithTeam(groupRows: OcrRow[], team: DirectoryTeam, teamS
   const leftRows = groupRows.filter((r) => !assigned.has(r.id));
   const leftPlayers = team.players.filter((p) => !taken.has(p.uId));
   if (bestScore >= 2 && leftRows.length === 1 && leftPlayers.length === 1) {
-    const sim = nameSimilarity(leftRows[0].rawName, leftPlayers[0].playerName);
+    const sim = rowSimilarity(leftRows[0].rawName, leftPlayers[0].playerName, leftRows[0].altNames);
     assigned.set(leftRows[0].id, { uId: leftPlayers[0].uId, sim });
   }
 
   return groupRows.map((r) => {
     const a = assigned.get(r.id);
     return { ...r, teamId: team.teamId, uId: a?.uId, similarity: a?.sim ?? 0 };
+  });
+}
+
+/**
+ * Where each column's big rank numbers are drawn (one tall strip per column,
+ * preprocessed-image pixels): left of the names, from above the first row to
+ * below the last. Read with a digits-only sparse pass to anchor the blocks.
+ */
+export function rankStrips(words: OcrWord[], imageWidth: number): Rect[] {
+  const rawRows = findRows(words, imageWidth);
+  if (!rawRows.length) return [];
+  return splitColumns(rawRows, imageWidth).map((col) => {
+    const left = Math.min(...col.map((r) => r.nameX));
+    const pitch = median(col.slice(1).map((r, i) => r.y - col[i].y)) || col[0].h * 2.4;
+    return {
+      x0: Math.max(0, left - imageWidth * 0.09),
+      y0: Math.max(0, col[0].y - pitch * 1.2),
+      x1: left - imageWidth * 0.01,
+      y1: col[col.length - 1].y + pitch * 1.6,
+    };
+  });
+}
+
+/** Per column: where its "eliminations" words and names sit, and the rows found (preprocessed pixels). */
+export interface ResultColumn {
+  elimX0: number;
+  elimX1: number;
+  nameLeft: number;
+  h: number;
+  rowYs: number[];
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Column geometry for finding rows the page pass missed (a row whose name
+ * AND "eliminations" OCR mangled is otherwise silently dropped): every row
+ * has its "eliminations" word at the same x, so ink lines in that band that
+ * match no found row are rows to re-read.
+ */
+export function resultColumns(words: OcrWord[], imageWidth: number): ResultColumn[] {
+  const rawRows = findRows(words, imageWidth);
+  if (!rawRows.length) return [];
+  return splitColumns(rawRows, imageWidth).map((col) => {
+    const elims = col.map((r) => Array.from(r.used).find((w) => ELIM_RE.test(w.text))).filter(Boolean) as OcrWord[];
+    const pitch = median(col.slice(1).map((r, i) => r.y - col[i].y)) || col[0].h * 2.4;
+    return {
+      elimX0: median(elims.map((w) => w.x0)),
+      elimX1: median(elims.map((w) => w.x1)),
+      nameLeft: median(col.map((r) => r.nameX)),
+      h: median(col.map((r) => r.h)),
+      rowYs: col.map((r) => r.y),
+      top: Math.max(0, col[0].y - pitch * 4.5),
+      bottom: col[col.length - 1].y + pitch * 4.5,
+    };
   });
 }

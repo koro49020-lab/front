@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { cdnImg } from '../../shared/cdnImage';
 
 /* THEME8 "WHITE LABEL" — Event MVP.
    Data preserved: MVP = top of computeFraggerScores(buildFraggerPool(matchDatas))
@@ -330,7 +331,7 @@ const PhotoCard: React.FC<{ mvp: MvpRow; torLogo?: string; primary: string; seco
       {/* 1 — white plate + tournament logo */}
       <WipeX open={s1} width={PH_W} edge={INK}>
         <div style={{ position: 'absolute', inset: 0, background: WHITE, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <img src={torLogo || '/def_logo.png'} alt="" style={{ width: 300, height: 300, maxWidth: 'none', objectFit: 'contain', ...pop(s1, 250) }} />
+          <img src={cdnImg(torLogo, 'torLogo') || '/def_logo.png'} alt="" style={{ width: 300, height: 300, maxWidth: 'none', objectFit: 'contain', ...pop(s1, 250) }} />
         </div>
       </WipeX>
 
@@ -406,7 +407,7 @@ const PhotoCard: React.FC<{ mvp: MvpRow; torLogo?: string; primary: string; seco
             }}
           />
           <img
-            src={playerPhoto(mvp.picUrl) || DEF_PLAYER}
+            src={playerPhoto(mvp.picUrl, 'photoLarge') || DEF_PLAYER}
             alt={mvp.playerName}
             style={{
               position: 'absolute',

@@ -179,7 +179,7 @@ background: `linear-gradient(135deg, ${tournament.primaryColor || '#000'}, ${tou
     className='w-full relative  top-[200px] '></div>
       <img
         src={
-          playerPhoto(p.picUrl) ||
+          playerPhoto(p.picUrl, 'photoLarge') ||
           '/def_char.avif'
         }
         alt={p.playerName}
