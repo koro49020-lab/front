@@ -16,6 +16,7 @@ import { LogoFramesList, useLogoFrames, type LogoFrames } from './useLogoFrames'
 import HelperNavButton from '../onboarding/HelperNavButton';
 import OverlayBackgroundPicker from './OverlayBackgroundPicker.tsx';
 import { cleanBackground, type InfoBackground } from './overlayInfo.ts';
+import PrizePoolFields, { cleanPrizePool, type PrizePool } from './PrizePoolFields.tsx';
 
 interface TournamentFormState {
   tournamentName: string;
@@ -25,6 +26,8 @@ interface TournamentFormState {
   overlayBg: string;
   /** Picture / video behind the Info link and the desktop 3D Studio (null = none). */
   overlayBackground: InfoBackground | null;
+  /** Total prize pool + one amount per paid place (null = none). */
+  prizePool: PrizePool | null;
 }
 
 interface Tournament extends TournamentFormState {
@@ -32,7 +35,7 @@ interface Tournament extends TournamentFormState {
 }
 
 const EMPTY_FORM: TournamentFormState = {
-  tournamentName: "", torLogo: "", primaryColor: "", secondaryColor: "", overlayBg: "", overlayBackground: null,
+  tournamentName: "", torLogo: "", primaryColor: "", secondaryColor: "", overlayBg: "", overlayBackground: null, prizePool: null,
 };
 
 const COLOR_FIELDS: { name: 'primaryColor' | 'secondaryColor' | 'overlayBg'; placeholder: string }[] = [
@@ -333,12 +336,13 @@ const TournamentCard = memo(({
 // ── Shared create/edit form ─────────────────────────────────────────────────
 const TournamentFormFields = memo(({
   form, idPrefix, t, onChange, onLogoUpload, logo, onSubmit, onCancel, submitLabel, submitting,
-  tournamentId, onBackground, onBackgroundBusy,
+  tournamentId, onBackground, onBackgroundBusy, onPrizePool,
 }: {
   form: TournamentFormState;
   tournamentId?: string | null;
   onBackground: (b: InfoBackground | null) => void;
   onBackgroundBusy: (busy: boolean) => void;
+  onPrizePool: (p: PrizePool | null) => void;
   idPrefix: string;
   t: (k: string) => string;
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
@@ -413,6 +417,9 @@ const TournamentFormFields = memo(({
     <div className="db-mono" style={{ fontSize: 9, color: '#E11D2E', letterSpacing: '2px', paddingTop: 2 }}>OVERLAY BACKGROUND · PICTURE / VIDEO</div>
     <OverlayBackgroundPicker value={form.overlayBackground} onChange={onBackground} tournamentId={tournamentId} onBusy={onBackgroundBusy} />
 
+    <div className="db-mono" style={{ fontSize: 9, color: '#E11D2E', letterSpacing: '2px', paddingTop: 2 }}>PRIZE POOL</div>
+    <PrizePoolFields value={form.prizePool} onChange={onPrizePool} />
+
     <div style={{ display: 'flex', gap: 10, paddingTop: 6, borderTop: '1px solid #24262B', marginTop: 2 }}>
       <button type="button" onClick={onCancel} className="db-btn-ghost" disabled={submitting}>{t('dashboard.page.create.cancel')}</button>
       <button type="submit" className="db-btn-primary" disabled={submitting} style={{ minWidth: 130, justifyContent: 'center' }}>
@@ -443,6 +450,7 @@ const FormModal: React.FC<{
   const [submitting, setSubmitting] = useState(false);
   const [bgBusy, setBgBusy] = useState(false);
   const handleBackground = useCallback((b: InfoBackground | null) => setForm(prev => ({ ...prev, overlayBackground: b })), []);
+  const handlePrizePool = useCallback((p: PrizePool | null) => setForm(prev => ({ ...prev, prizePool: p })), []);
   const logo = useLogoFrames();
   const { addFiles, upload: uploadLogo } = logo;
 
@@ -561,6 +569,7 @@ const FormModal: React.FC<{
             tournamentId={tournamentId}
             onBackground={handleBackground}
             onBackgroundBusy={setBgBusy}
+            onPrizePool={handlePrizePool}
 
             submitLabel={
               submitting
@@ -865,6 +874,7 @@ const Dashboard: React.FC = () => {
             secondaryColor: editingTournament.secondaryColor || '',
             overlayBg: editingTournament.overlayBg || '',
             overlayBackground: cleanBackground(editingTournament.overlayBackground),
+            prizePool: cleanPrizePool(editingTournament.prizePool),
           }}
           tournamentId={editingTournament._id}
           t={t}

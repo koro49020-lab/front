@@ -86,13 +86,23 @@ export function isPaused(): boolean {
   return paused;
 }
 
+const pauseListeners = new Set<(paused: boolean) => void>();
+/** Told whenever the gate pauses or resumes (e.g. so a <video> can pause too). */
+export function subscribePause(cb: (paused: boolean) => void): () => void {
+  pauseListeners.add(cb);
+  return () => { pauseListeners.delete(cb); };
+}
+function notifyPause(): void {
+  pauseListeners.forEach((cb) => { try { cb(paused); } catch { /* listener error */ } });
+}
+
 function setHiddenReason(reason: Reason, hidden: boolean): void {
   if (!installed) return;
   if (hidden) reasons.add(reason);
   else reasons.delete(reason);
   const want = reasons.size > 0;
-  if (want && !paused) pause();
-  else if (!want && paused) resume();
+  if (want && !paused) { pause(); notifyPause(); }
+  else if (!want && paused) { resume(); notifyPause(); }
 }
 
 function ensureStyle(): void {

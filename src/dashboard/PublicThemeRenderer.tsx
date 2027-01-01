@@ -22,6 +22,8 @@ import { useRankingReplay } from '../Themes/shared/hooks/rankingPager.ts';
 import { isOnAirView, useRelayOverlayHidden } from './overlayHidden.ts';
 import { INFO_LINK_VIEW, INFO_STAGE_H, INFO_STAGE_W, cleanBackground, enableInfoPageLearning, layoutCrop, layoutSy, useOverlayInfo, type InfoLayout } from './overlayInfo.ts';
 import SceneBackground from './SceneBackground.tsx';
+import ThemeDefaultBackground, { themeDefaultBackground } from '../Themes/shared/ThemeDefaultBackground';
+import { useDefaultBgOn } from '../Themes/shared/hooks/logoFlagSwitch';
 import { useShowState } from './showState.ts';
 import { STUDIO_LINK_VIEW, useStudioItem } from './studioState.ts';
 import InfoControlStrip from './InfoControlStrip.tsx';
@@ -284,6 +286,20 @@ const PublicThemeRenderer: React.FC = () => {
   const loading = firstFetchPending && (!initialStaticCache || viewNeedsLiveTier(displayedView));
   const error = state?.status.error ? 'Failed to load tournament data' : null;
 
+  // DisplayHud DEFAULT BACKGROUND (stored + pushed with SWITCH FLAGS): the
+  // theme's own full-screen background behind its post-match / awards /
+  // pre-match / prize pool / report / schedule views, in the tournament's
+  // colours. Off = transparent. A tournament's own uploaded background wins.
+  const defaultBgOn = useDefaultBgOn();
+  const themeBg = defaultBgOn ? themeDefaultBackground(displayedTheme, displayedView) : null;
+  const tournamentBg = cleanBackground((tournament as { overlayBackground?: unknown } | null)?.overlayBackground);
+  const tColors = tournament as { primaryColor?: string; secondaryColor?: string } | null;
+  const renderBackdrop = () => (themeBg
+    ? (tournamentBg
+      ? <SceneBackground background={tournamentBg} style={{ width: 1920, height: 1080, right: 'auto', bottom: 'auto' }} />
+      : <ThemeDefaultBackground url={themeBg.url} kind={themeBg.kind} primary={tColors?.primaryColor} secondary={tColors?.secondaryColor} />)
+    : null);
+
   const renderView = () => {
     if (loading) return <div style={PLACEHOLDER_STYLE} />;
 
@@ -346,6 +362,8 @@ const PublicThemeRenderer: React.FC = () => {
         >
           {/* During a game: black, no background (a video would cost CPU/GPU in OBS for nothing). */}
           {!gameBlack && bg && <SceneBackground background={bg} />}
+          {/* No background of its own: the theme's default one (DEFAULT BACKGROUND), when on. */}
+          {!gameBlack && !bg && renderBackdrop()}
           {!gameBlack && (
             // The part left after the crop, at x/y; the overlay is shifted
             // inside it so the cut-off sides fall outside (overflow hidden).
@@ -380,7 +398,11 @@ const PublicThemeRenderer: React.FC = () => {
     <div style={{ width: '1920px', height: '1400px', top: 0, left: 0, margin: 0, padding: 0, overflow: 'hidden' }}>
       {gameBlack
         ? <div style={{ position: 'absolute', top: 0, left: 0, width: 1920, height: 1080, background: '#000' }} />
-        : renderView()}
+        : themeBg
+          // The view above its background (a view root without position would
+          // otherwise paint under the absolutely placed background).
+          ? <>{renderBackdrop()}<div style={{ position: 'relative', zIndex: 1 }}>{renderView()}</div></>
+          : renderView()}
       <InfoControlStrip enabled={showStrip} />
     </div>
   );

@@ -12,6 +12,11 @@
   A video (Cloudinary video/upload) plays muted and looped, as stored: it was
   compressed in the browser before upload (src/dashboard/videoCompress.ts).
   No app code and no backend call: the file comes straight from Cloudinary.
+  Live colour: the page listens to the desktop app's local relay
+  (http://127.0.0.1:8788/local/asset-adjust/stream, or #relay=<origin>) for
+  this file's hue/saturation, set on the ASSETS page (AssetColor.tsx), and
+  applies a change at once. Local only, never Render; without the relay the
+  page shows the file with the link's own settings.
 -->
 <style>
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
@@ -41,11 +46,38 @@
       v = Number(v);
       return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null;
     };
-    var h = adj('h', -180, 180), s = adj('s', 0, 200), l = adj('l', 0, 200), f = [];
-    if (h !== null) f.push('hue-rotate(' + h + 'deg)');
-    if (s !== null) f.push('saturate(' + s + '%)');
-    if (l !== null) f.push('brightness(' + l + '%)');
-    if (f.length) el.style.filter = f.join(' ');
+    var h = adj('h', -180, 180), s = adj('s', 0, 200), l = adj('l', 0, 200), base = [];
+    if (h !== null) base.push('hue-rotate(' + h + 'deg)');
+    if (s !== null) base.push('saturate(' + s + '%)');
+    if (l !== null) base.push('brightness(' + l + '%)');
+    // The asset's own live colour from the relay, on top of the link's.
+    var live = { hue: 0, sat: 100 };
+    var paint = function () {
+      var f = base.slice();
+      if (live.hue) f.push('hue-rotate(' + live.hue + 'deg)');
+      if (live.sat !== 100) f.push('saturate(' + live.sat + '%)');
+      el.style.filter = f.length ? f.join(' ') : '';
+    };
+    paint();
+    var rp = p.get('relay') || '';
+    var relay = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(rp) ? rp : 'http://127.0.0.1:8788';
+    if (window.EventSource) {
+      try {
+        // EventSource reconnects by itself (every 2 s, set by the relay).
+        var es = new EventSource(relay + '/local/asset-adjust/stream?u=' + encodeURIComponent(u));
+        es.onmessage = function (e) {
+          try {
+            var d = JSON.parse(e.data);
+            var hue = Number(d.hue), sat = Number(d.sat);
+            live = {
+              hue: isFinite(hue) ? Math.max(-180, Math.min(180, hue)) : 0,
+              sat: isFinite(sat) ? Math.max(0, Math.min(200, sat)) : 100
+            };
+            paint();
+          } catch (err) { /* a bad message: keep the last colour */ }
+        };
+      } catch (err) { /* no relay: the link's own settings stay */ }
+    }
     if (video) { el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.preload = 'auto'; }
     else el.decoding = 'async';
     document.body.appendChild(el);

@@ -5,8 +5,10 @@
 // rename a category. Compression, upload and the link live in hudAssets.ts.
 // A video (MP4 / WebM / MOV) is an asset too: its link plays it muted, looped,
 // through Cloudinary's compressed H.264 copy.
+// The palette button sets the asset's hue / saturation live on every open
+// OBS link, through the local relay (AssetColor.tsx, assetColorStore.ts).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FaCheck, FaExternalLinkAlt, FaFolder, FaLink, FaPen, FaPlay, FaPlus, FaTrash } from 'react-icons/fa';
+import { FaCheck, FaExternalLinkAlt, FaFolder, FaLink, FaPalette, FaPen, FaPlay, FaPlus, FaTrash } from 'react-icons/fa';
 import {
   type AssetFit, type HudAsset, DEFAULT_ASSET_CATEGORY, MAX_ASSETS, MAX_CATEGORY_LENGTH, assetCategories,
   assetCategory, assetLink, cleanCategory, compressAsset, formatBytes,
@@ -14,6 +16,8 @@ import {
   MEDIA_ACCEPT, MAX_VIDEO_SECONDS, assetKind,
 } from './hudAssets';
 import AssetThumb from './AssetThumb';
+import AssetColor from './AssetColor';
+import { assetColorFilter, useAssetColors } from './assetColorStore.ts';
 import { ASSETS_GROUP_CSS } from './assetsGroupCss';
 
 interface Pending {
@@ -66,6 +70,8 @@ const AssetsGroup: React.FC<{
   const [chooser, setChooser] = useState<string | null>(null);
   const [targetCat, setTargetCat] = useState(DEFAULT_ASSET_CATEGORY);
   const [renamingCat, setRenamingCat] = useState<{ from: string; to: string } | null>(null);
+  const [coloring, setColoring] = useState<string | null>(null);
+  const { colors } = useAssetColors();
   const fileInput = useRef<HTMLInputElement>(null);
   const latest = useRef<HudAsset[]>([]);
   latest.current = assets;
@@ -264,7 +270,7 @@ const AssetsGroup: React.FC<{
         {shownAssets.filter((a) => assetCategory(a) === cat).map((a) => (
           <div key={a.id} className={`hd-tile hd-asset-tile${onToggleBackground && backgroundUrl === a.url ? ' is-bg' : ''}`} title={`${a.label} — opens the OBS link`} onClick={() => !editing && window.open(assetLink(a, fit), '_blank')}>
             <span style={{ position: 'relative', display: 'inline-flex' }}>
-              <AssetThumb className="hd-asset-thumb" asset={a} />
+              <AssetThumb className="hd-asset-thumb" asset={a} style={colors[a.url] ? { filter: assetColorFilter(colors[a.url]) } : undefined} />
               {assetKind(a) === 'video' && (
                 <FaPlay style={{ position: 'absolute', left: 4, bottom: 4, fontSize: 10, color: '#fff', filter: 'drop-shadow(0 0 2px #000)' }} />
               )}
@@ -308,6 +314,9 @@ const AssetsGroup: React.FC<{
             <button type="button" className={`hd-tile-copy ${copied === a.id ? 'copied' : ''}`} title="Copy the OBS browser link" onClick={(e) => { e.stopPropagation(); copy(a); }}>
               {copied === a.id ? <FaCheck /> : <FaLink />}
             </button>
+            <button type="button" className={`hd-tile-copy${colors[a.url] ? ' hd-asset-tinted' : ''}`} title="Hue / saturation (changes its open OBS links at once)" onClick={(e) => { e.stopPropagation(); setColoring(a.id); }}>
+              <FaPalette />
+            </button>
             <button type="button" className="hd-tile-copy" title="Rename" onClick={(e) => { e.stopPropagation(); setEditing({ id: a.id, label: a.label }); }}>
               <FaPen />
             </button>
@@ -346,6 +355,11 @@ const AssetsGroup: React.FC<{
           onChange={(e) => { pickFiles(e.target.files); e.target.value = ''; }}
         />
       </div>
+
+      {coloring && (() => {
+        const a = assets.find((x) => x.id === coloring);
+        return a ? <AssetColor asset={a} onClose={() => setColoring(null)} /> : null;
+      })()}
 
       {chooser !== null && (
         <div className="hd-modal-backdrop" onClick={() => setChooser(null)}>

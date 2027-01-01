@@ -113,6 +113,9 @@ let switchStamp = -1;
 export type HighlightMode = 'mvp' | 'stats';
 let topStatsOn = false;
 let highlightMode: HighlightMode = 'mvp';
+// DEFAULT BACKGROUND: a theme's own full-screen background behind its
+// post-match / pre-match screens (ThemeDefaultBackground). On unless switched off.
+let defaultBgOn = true;
 // SWITCH FLAGS EFFECT: how the logo and the flag change into each other.
 let switchEffect: LogoEffect = DEFAULT_LOGO_EFFECT;
 const switchSubscribers = new Set<() => void>();
@@ -126,12 +129,13 @@ try {
     topStatsOn = stored.topStats === true;
     highlightMode = stored.highlight === 'stats' ? 'stats' : 'mvp';
     switchEffect = logoEffectOf(stored.effect);
+    defaultBgOn = stored.defaultBg !== false;
   }
 } catch { /* storage unavailable */ }
 
-/** Applies an `{ on, mode, seconds, effect, topStats, highlight, stamp }` answer or push; older than what is held is ignored. */
+/** Applies an `{ on, mode, seconds, effect, topStats, highlight, defaultBg, stamp }` answer or push; older than what is held is ignored. */
 export function applyLogoFlagSetting(raw: unknown): void {
-  const v = raw as { on?: unknown; mode?: unknown; seconds?: unknown; stamp?: unknown; topStats?: unknown; highlight?: unknown; effect?: unknown } | null;
+  const v = raw as { on?: unknown; mode?: unknown; seconds?: unknown; stamp?: unknown; topStats?: unknown; highlight?: unknown; effect?: unknown; defaultBg?: unknown } | null;
   if (!v || typeof v.on !== 'boolean') return;
   const nextMode = logoFlagModeOf(v);
   const stamp = Number(v.stamp) || 0;
@@ -141,15 +145,17 @@ export function applyLogoFlagSetting(raw: unknown): void {
   const nextTop = v.topStats === true;
   const nextHl: HighlightMode = v.highlight === 'stats' ? 'stats' : 'mvp';
   const nextEffect = logoEffectOf(v.effect);
+  const nextBg = v.defaultBg !== false;
   try {
-    localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: nextMode !== 'logo', mode: nextMode, seconds, effect: nextEffect, stamp, topStats: nextTop, highlight: nextHl }));
+    localStorage.setItem(SWITCH_KEY, JSON.stringify({ on: nextMode !== 'logo', mode: nextMode, seconds, effect: nextEffect, stamp, topStats: nextTop, highlight: nextHl, defaultBg: nextBg }));
   } catch { /* storage unavailable */ }
   setPeriod(seconds);
-  if (nextMode === switchMode && nextTop === topStatsOn && nextHl === highlightMode && nextEffect === switchEffect) return;
+  if (nextMode === switchMode && nextTop === topStatsOn && nextHl === highlightMode && nextEffect === switchEffect && nextBg === defaultBgOn) return;
   switchMode = nextMode;
   switchEffect = nextEffect;
   topStatsOn = nextTop;
   highlightMode = nextHl;
+  defaultBgOn = nextBg;
   switchSubscribers.forEach((fn) => fn());
 }
 
@@ -163,12 +169,19 @@ const getTopStats = () => topStatsOn;
 const getTopStatsServer = () => false;
 const getHighlight = () => highlightMode;
 const getHighlightServer = (): HighlightMode => 'mvp';
+const getDefaultBg = () => defaultBgOn;
+const getDefaultBgServer = () => true;
 const getEffect = () => switchEffect;
 const getEffectServer = (): LogoEffect => DEFAULT_LOGO_EFFECT;
 
 /** DisplayHud SWITCH FLAGS EFFECT: how a logo and its flag change into each other. */
 export function useLogoFlagEffect(): LogoEffect {
   return useSyncExternalStore(subscribeSwitch, getEffect, getEffectServer);
+}
+
+/** DisplayHud DEFAULT BACKGROUND: the theme's own full-screen background shows while on (default on). */
+export function useDefaultBgOn(): boolean {
+  return useSyncExternalStore(subscribeSwitch, getDefaultBg, getDefaultBgServer);
 }
 
 /** DisplayHud #1 STATS: LiveStats shows the leading team's stats while on. */

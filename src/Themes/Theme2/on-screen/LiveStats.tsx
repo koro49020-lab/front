@@ -1313,10 +1313,6 @@ const LiveStats: React.FC<LiveStatsProps> = ({
             <Bolt size={11} color="#6b6f78" />
             DEAD
           </span>
-          <span className="flex items-center gap-[6px]">
-            <Bolt size={11} color="rgba(59,130,246,0.9)" />
-            ZONE
-          </span>
           {isRondo && (
             <span className="flex items-center gap-[6px]">
               <span className="inline-block w-[12px] h-[4px] rounded-[2px]" style={{ background: RECALL_BLUE, boxShadow: `0 0 5px ${RECALL_BLUE}` }} />

@@ -22,8 +22,8 @@ export const VIEW_GROUPS: OverlayViewGroup[] = [
       { key: 'intro', label: 'Intro' },
       { key: 'LiveStats', label: 'Live Stats' },
       { key: 'LiveFrags', label: 'Live Frags' },
-      { key: 'LiveData', label: 'Live Data', themes: ['Theme2', 'Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
-      { key: 'Recall', label: 'Recall', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
+      { key: 'LiveData', label: 'Live Data', themes: ['Theme2', 'Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12', 'Theme13'] },
+      { key: 'Recall', label: 'Recall', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12', 'Theme13'] },
       // One file per theme (Themes/ThemeN/on-screen/airdrop.tsx); local game feed only.
       { key: 'AirdropInfo', label: 'Airdrop Info' },
     ],
@@ -39,7 +39,7 @@ export const VIEW_GROUPS: OverlayViewGroup[] = [
     id: 'h2h', label: 'Post match — this match', hint: 'Results for the selected match', requires: 'live',
     views: [
       { key: 'mvp', label: 'MVP' },
-      { key: 'Achive', label: 'Player Summary', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
+      { key: 'Achive', label: 'Player Summary', themes: ['Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12', 'Theme13'] },
       { key: 'WwcdStats', label: 'WWCD Stats' },
       { key: 'WwcdSummary', label: 'WWCD Summary' },
       { key: 'MatchSummary', label: 'Match Summary' },
@@ -65,7 +65,7 @@ export const VIEW_GROUPS: OverlayViewGroup[] = [
       { key: 'highlightPoints', label: 'Highlight Points' },
       { key: 'slots', label: 'Slots' },
       { key: 'RosterShowCase', label: 'Roster Showcase' },
-      { key: 'PlayerSwitch', label: 'Player Switch', themes: ['Theme4', 'Theme5', 'Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12'] },
+      { key: 'PlayerSwitch', label: 'Player Switch', themes: ['Theme4', 'Theme5', 'Theme6', 'Theme7', 'Theme8', 'Theme9', 'Theme11', 'Theme12', 'Theme13'] },
     ],
   },
   {
@@ -77,6 +77,22 @@ export const VIEW_GROUPS: OverlayViewGroup[] = [
       { key: 'ManualPhoto2', label: 'Manual Photo · Link 2', themes: ['Theme11'] },
       { key: 'ManualLogo1', label: 'Manual Logo · Link 1', themes: ['Theme11'] },
       { key: 'ManualLogo2', label: 'Manual Logo · Link 2', themes: ['Theme11'] },
+    ],
+  },
+  {
+    // Theme13 only: the prize pool typed on the tournament form (tournament.prizePool).
+    // Built-in only, like the schedule and manual views: not a Designer slot.
+    id: 'prize', label: 'Prize pool', hint: 'From the tournament form', requires: 'live',
+    views: [
+      { key: 'PrizePool', label: 'Prize Pool', themes: ['Theme13'] },
+    ],
+  },
+  {
+    // Theme13 only: this match's finishes + damage per team as a bar graph.
+    // Built-in only like the prize pool: not a Designer slot.
+    id: 'report', label: 'Match report', hint: "This match's finishes & damage", requires: 'live',
+    views: [
+      { key: 'FinishDamage', label: 'Finish & Damage', themes: ['Theme13'] },
     ],
   },
   {
@@ -118,9 +134,9 @@ export const DESKTOP_VIEWS: OverlayView[] = [
 ];
 
 /** Groups that are built-in only: never a custom-theme (Designer) slot. */
-export const BUILT_IN_ONLY_GROUPS: ReadonlySet<string> = new Set(['schedule', 'manual']);
+export const BUILT_IN_ONLY_GROUPS: ReadonlySet<string> = new Set(['schedule', 'manual', 'prize', 'report']);
 
-/** Every view a custom-theme slot can use (no schedule / manual views: those are built-in only). */
+/** Every view a custom-theme slot can use (no schedule / manual / prize / report views: those are built-in only). */
 export const VIEW_OPTIONS: OverlayView[] = [
   ...VIEW_GROUPS.filter((g) => !BUILT_IN_ONLY_GROUPS.has(g.id)).flatMap((g) => g.views.map(({ key, label }) => ({ key, label }))),
   ...CUSTOM_VIEWS,

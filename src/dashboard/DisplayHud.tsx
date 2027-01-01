@@ -19,6 +19,7 @@ import { LOGO_EFFECTS, DEFAULT_LOGO_EFFECT, logoEffectOf, type LogoEffect } from
 import InfoSceneEditor, { type SceneDraft } from './InfoSceneEditor.tsx';
 import { DEFAULT_INFO_LAYOUT, cleanBackground, cleanScene, type InfoScene } from './overlayInfo.ts';
 import type { ObsSceneItem } from './obsScript.ts';
+import { THEME_DEFAULT_BACKGROUNDS } from '../Themes/shared/ThemeDefaultBackground';
 import {
   FaSearch,
   FaBroadcastTower, FaCalendarAlt, FaExternalLinkAlt, FaCheckCircle, FaPencilRuler, FaLink, FaCheck, FaFileImport, FaSyncAlt,
@@ -33,7 +34,7 @@ interface Match       { _id: string; matchName?: string; matchNo?: number; _matc
 // matching on-screen/off-screen files — no renderer changes needed here.
 // Any view Theme2 doesn't implement yet will show the "not available"
 // placeholder instead of crashing, same as any other theme.
-const THEMES = ['Theme1', 'Theme2', 'Theme3', 'Theme4', 'Theme5', 'Theme6','Theme7','Theme8','Theme9','Theme10','Theme11','Theme12'];
+const THEMES = ['Theme1', 'Theme2', 'Theme3', 'Theme4', 'Theme5', 'Theme6','Theme7','Theme8','Theme9','Theme10','Theme11','Theme12','Theme13'];
 
 // Overlay views (tiles) live in ./overlayViews.ts, shared with the Designer.
 
@@ -699,6 +700,9 @@ const DisplayHud: React.FC = () => {
   // #1 STATS (LiveStats), stored with SWITCH FLAGS. (The HighlightSchedule MVP / STATS switch
   // lives in that overlay's own controller now, below its 1080 frame.)
   const [topStatsOn, setTopStatsOn] = useState(false);
+  // DEFAULT BACKGROUND (stored with SWITCH FLAGS): the theme's own full-screen
+  // background behind its post-match / pre-match screens. On unless switched off.
+  const [defaultBgOn, setDefaultBgOn] = useState(true);
   // The Info link's rotation as the server holds it (null = single view).
   const [infoRotation, setInfoRotation] = useState<InfoRotationActive | null>(null);
   const [autoResultActive, setAutoResultActive] = useState(false);
@@ -726,6 +730,7 @@ const DisplayHud: React.FC = () => {
     }
     if (data?.logoFlag) {
       setTopStatsOn(data.logoFlag.topStats === true);
+      setDefaultBgOn(data.logoFlag.defaultBg !== false);
       setLogoFlagEffect(logoEffectOf(data.logoFlag.effect));
     }
     const lfSecs = Math.round(Number(data?.logoFlag?.seconds));
@@ -1183,6 +1188,22 @@ const DisplayHud: React.FC = () => {
     }
   }, [topStatsOn]);
 
+  // DEFAULT BACKGROUND: stored + pushed like SWITCH FLAGS; every open overlay
+  // link shows or drops the background at once (ThemeDefaultBackground).
+  const toggleDefaultBg = useCallback(async () => {
+    const next = !defaultBgOn;
+    setLogoFlagBusy(true);
+    setDefaultBgOn(next);
+    try {
+      await api.put('/overlay-sync/logo-flag', { defaultBg: next });
+    } catch {
+      setDefaultBgOn(!next);
+      alert(`Failed to switch the default background ${next ? 'on' : 'off'}. Please try again.`);
+    } finally {
+      setLogoFlagBusy(false);
+    }
+  }, [defaultBgOn]);
+
   // SWITCH FLAGS EFFECT: stored + pushed like the mode (logoFlagSwitch.ts plays it).
   const pickLogoFlagEffect = useCallback(async (next: LogoEffect) => {
     const prev = logoFlagEffect;
@@ -1503,7 +1524,7 @@ const DisplayHud: React.FC = () => {
   // ── Info tile (Observer group) ─────────────────────────────────────────
   // Values: `${groupId}:${viewKey}` for a view, `rank:${view}:${page|auto}` for a ranking page.
   const infoGroups = useMemo<InfoOptionGroup[]>(() => {
-    const INFO_GROUP_IDS = ['overall', 'h2h', 'awards', 'broadcast', 'schedule'];
+    const INFO_GROUP_IDS = ['overall', 'h2h', 'awards', 'broadcast', 'prize', 'report', 'schedule'];
     const out: InfoOptionGroup[] = visibleGroups
       .filter(g => INFO_GROUP_IDS.includes(g.id))
       .map(g => ({ label: g.label, options: g.views.map(v => ({ value: `${g.id}:${v.key}`, label: v.label })) }));
@@ -2194,6 +2215,22 @@ const DisplayHud: React.FC = () => {
                           <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
                           #1 STATS
                         </button>
+                        {!!THEME_DEFAULT_BACKGROUNDS[theme] && (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={defaultBgOn}
+                            className={`hd-switch ${defaultBgOn ? 'on' : ''}`}
+                            onClick={toggleDefaultBg}
+                            disabled={logoFlagBusy}
+                            title={defaultBgOn
+                              ? `Switch off: ${theme}'s post-match, awards, pre-match, prize pool, match report and schedule screens go transparent`
+                              : `Switch on: ${theme}'s post-match, awards, pre-match, prize pool, match report and schedule screens get the theme's background, in the tournament's colours`}
+                          >
+                            <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
+                            DEFAULT BACKGROUND
+                          </button>
+                        )}
                         <label
                           className="hd-switch"
                           style={{ gap: 6, cursor: 'default', opacity: logoFlagMode === 'switch' ? 1 : 0.5 }}

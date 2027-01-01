@@ -89,6 +89,15 @@ export const updateScheduleTimer = (patch: Partial<Omit<ScheduleTimer, 'stamp'>>
   accept(next);
 };
 
+/** With no manual timer the countdown loops 5:00 → 0:00 → 5:00 … forever, until the
+ * operator STARTs their own (RESET goes back to the loop). Aligned to the wall
+ * clock, so every window / browser shows the same number, and costs nothing. */
+export const AUTO_LOOP_MS = 5 * 60_000;
+export const autoLoopLeft = (now = Date.now()) => AUTO_LOOP_MS - (((now % AUTO_LOOP_MS) + AUTO_LOOP_MS) % AUTO_LOOP_MS);
+
+/** What the overlay shows: the manual timer, else the 5-minute loop. */
+export const shownLeft = (t: ScheduleTimer, now = Date.now()): number => timerLeft(t, now) ?? autoLoopLeft(now);
+
 /** ms left now (null = no timer set). */
 export const timerLeft = (t: ScheduleTimer, now = Date.now()): number | null => {
   if (t.pausedLeft != null) return Math.max(0, t.pausedLeft);
@@ -110,7 +119,8 @@ export const timerActions = {
     const t = getScheduleTimer();
     if (t.pausedLeft != null) updateScheduleTimer({ pausedLeft: Math.max(0, t.pausedLeft + ms) });
     else if (t.endAt != null) updateScheduleTimer({ endAt: Math.max(Date.now(), t.endAt) + ms });
-    else if (ms > 0) updateScheduleTimer({ pausedLeft: ms });
+    // on the auto loop: take over from the number on screen and keep it running
+    else { const now = Date.now(); updateScheduleTimer({ endAt: now + Math.max(0, autoLoopLeft(now) + ms), pausedLeft: null }); }
   },
   clear() { updateScheduleTimer({ endAt: null, pausedLeft: null }); },
   label(label: string) { updateScheduleTimer({ label: label.slice(0, 40) }); },

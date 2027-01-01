@@ -31,6 +31,11 @@ export const ASSETS_GROUP_CSS = `
 .hd-asset-fits { display: inline-flex; gap: 4px; margin-left: auto; }
 .hd-asset-tile { padding: 6px 12px 6px 6px; }
 .hd-asset-tile.is-bg { border-color: #4ADE80; box-shadow: inset 0 0 0 1px #4ADE80; }
+.hd-asset-tinted { color: #FACC15; border-color: #FACC15; }
+.hd-asset-slider { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 12px; color: #cbd5e1; }
+.hd-asset-slider > span:first-child { width: 78px; }
+.hd-asset-slider input { flex: 1; accent-color: #E11D2E; }
+.hd-asset-slider-val { width: 44px; text-align: right; font-family: 'JetBrains Mono', monospace; }
 .hd-asset-bg { width: auto; padding: 0 6px; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .06em; }
 .hd-asset-bg .hd-bg-box { width: 11px; height: 11px; border: 1px solid currentColor; display: inline-flex; align-items: center; justify-content: center; font-size: 8px; }
 .hd-asset-bg.on { border-color: #4ADE80; color: #0B0C10; background: #4ADE80; }

@@ -138,6 +138,12 @@ export function renderThemeView(view: string, theme: string, d: ThemeViewData): 
     case 'ManualLogo1':
     case 'ManualLogo2':
       return renderComp('ManualLogo', { tournament, link: view === 'ManualLogo2' ? 2 : 1 });
+    // Theme13: the prize pool from the tournament form (tournament.prizePool).
+    case 'PrizePool':
+      return renderComp('PrizePool', { tournament });
+    // Theme13: this match's finishes + damage bar graph.
+    case 'FinishDamage':
+      return renderComp('FinishDamage', { tournament, round, match, matchData });
     default:
       return <div style={PLACEHOLDER_STYLE}>View "{view}" not implemented yet.</div>;
   }

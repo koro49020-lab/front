@@ -178,3 +178,18 @@ test('OverAllData: no WWCD, summed matches in one column, the rest a column each
   expect(heads).toContain('M1-2');
   act(() => { setSummed('r1', []); });
 });
+
+test('timer: with no manual timer it loops 5:00 forever; START overrides, RESET goes back', () => {
+  const { autoLoopLeft, shownLeft, timerActions, getScheduleTimer } = require('../scheduleTimer');
+  expect(autoLoopLeft(0)).toBe(300_000);
+  expect(autoLoopLeft(60_000)).toBe(240_000);
+  expect(autoLoopLeft(299_999)).toBe(1);
+  expect(autoLoopLeft(300_000)).toBe(300_000);
+  act(() => { timerActions.clear(); });
+  expect(shownLeft(getScheduleTimer(), 120_000)).toBe(180_000);
+  act(() => { timerActions.start(77_000); });
+  expect(shownLeft(getScheduleTimer())).toBeLessThanOrEqual(77_000);
+  act(() => { timerActions.clear(); });
+  const { container } = render(<HighlightSchedule tournament={tournament} matches={matches} matchDatas={[md('1')]} />);
+  expect(container.textContent).toMatch(/0[0-5]:\d\d/);
+});

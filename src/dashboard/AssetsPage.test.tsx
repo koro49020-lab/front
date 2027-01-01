@@ -7,7 +7,18 @@ const mockPut = jest.fn();
 jest.mock('../login/api.tsx', () => ({
   __esModule: true,
   default: { get: (...a: any[]) => mockGet(...a), put: (...a: any[]) => mockPut(...a) },
+  RELAY_ORIGIN: 'http://127.0.0.1:8788',
 }));
+// The asset colour store talks to the local relay with fetch (never the backend).
+const mockFetch = jest.fn();
+beforeEach(() => {
+  mockFetch.mockReset();
+  mockFetch.mockImplementation((url: string, init?: any) => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve(init?.method === 'POST' ? {} : { rev: 0, items: {} }),
+  }));
+  (global as any).fetch = mockFetch;
+});
 jest.mock('./Navbar', () => ({ __esModule: true, default: () => null }));
 jest.mock('./OverlayBackgroundPicker', () => ({ __esModule: true, default: () => <div>picker</div> }));
 jest.mock('./SceneBackground.tsx', () => ({ __esModule: true, default: () => <div>bg-preview</div> }));
@@ -153,4 +164,35 @@ test('BG tick on an asset makes it the background; ticking it again removes it',
   await waitFor(() => expect(screen.getByText('Background removed.')).toBeTruthy());
   expect(mockPut).toHaveBeenLastCalledWith('/tournaments/t1', { overlayBackground: null });
   expect(ticks()[0].getAttribute('aria-pressed')).toBe('false');
+});
+
+test('palette on a tile sets hue / saturation through the local relay only, live on the tile', async () => {
+  jest.useFakeTimers();
+  try {
+    mockGet.mockReset();
+    mockPut.mockReset();
+    mockGet.mockResolvedValue({ data: { tournaments: [list[0]] } });
+    const { default: AssetsPage } = await import('./AssetsPage');
+    const { container } = render(<AssetsPage />);
+    await waitFor(() => expect(screen.getByText('Logo')).toBeTruthy());
+    fireEvent.click(screen.getAllByTitle(/Hue \/ saturation/)[1]);
+    fireEvent.change(screen.getByLabelText('Hue'), { target: { value: '90' } });
+    fireEvent.change(screen.getByLabelText('Saturation'), { target: { value: '140' } });
+    jest.advanceTimersByTime(200);
+    await Promise.resolve();
+    jest.advanceTimersByTime(200);
+    await waitFor(() => {
+      const posts = mockFetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+      expect(posts.length).toBeGreaterThan(0);
+      const last = JSON.parse(posts[posts.length - 1][1].body);
+      expect(last).toEqual({ url: list[0].assets[1].url, hue: 90, sat: 140 });
+      expect(posts.every(([u]) => u === 'http://127.0.0.1:8788/local/asset-adjust')).toBe(true);
+    });
+    // The tile and the preview show the colour; nothing was saved to the backend.
+    const thumbs = Array.from(container.querySelectorAll('img')).filter((i) => i.style.filter.includes('hue-rotate(90deg)'));
+    expect(thumbs.length).toBeGreaterThanOrEqual(2);
+    expect(mockPut).not.toHaveBeenCalled();
+  } finally {
+    jest.useRealTimers();
+  }
 });

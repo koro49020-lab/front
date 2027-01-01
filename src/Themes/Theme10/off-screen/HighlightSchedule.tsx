@@ -43,7 +43,7 @@ import {
   Stage, Slab, Photo, useSteps, useAfter, demoTeams, num, FONT, MIN_TEXT, Squeeze, fit, TEXT_SHADOW, DEF_LOGO, roundLabel,
 } from '../kit';
 import {
-  useScheduleTimer, timerLeft, timerActions, clock, LABEL_PRESETS,
+  useScheduleTimer, timerLeft, shownLeft, timerActions, clock, LABEL_PRESETS,
 } from '../scheduleTimer';
 import { TeamShowcase, participatingTeams } from './TeamShowcase';
 
@@ -203,11 +203,9 @@ const Row = ({ pal, team, i, n, on }: { pal: Palette; team: any; i: number; /** 
 };
 
 /* ---------------- timer tile ---------------- */
-const TimerTile = ({ pal, nextTime, s }: { pal: Palette; nextTime?: string; s: [boolean, boolean, boolean] }) => {
+const TimerTile = ({ pal, s }: { pal: Palette; s: [boolean, boolean, boolean] }) => {
   const { timer, now } = useScheduleTimer(true);
-  const left = timerLeft(timer, now);
-  const auto = left == null ? parseMatchTime(nextTime) : null;
-  const shown = left != null ? clock(left) : auto != null ? clock(Math.max(0, auto - now)) : (nextTime ? String(nextTime).toUpperCase() : '--:--');
+  const shown = clock(shownLeft(timer, now));
   const label = (timer.label || '').toUpperCase();
   return (
     <Slab w={LEFT_W} h={BOTTOM_H} s={s} offset={0} bg={`linear-gradient(160deg, ${pal.accent} -10%, ${pal.block} 60%, ${pal.dark} 100%)`} style={{ left: M, top: BOTTOM_Y }}>
@@ -339,9 +337,9 @@ export const TimerController = ({ primary, onPreview }: { primary: string; onPre
       {paused && <button type="button" onClick={timerActions.resume} style={btn(primary)}>RESUME</button>}
       <button type="button" onClick={() => timerActions.add(60_000)} style={btn(primary, false)}>+1 MIN</button>
       <button type="button" onClick={() => timerActions.add(-60_000)} style={btn(primary, false)}>−1 MIN</button>
-      <button type="button" onClick={timerActions.clear} style={btn(primary, false)} title="No manual timer: count to the next match's scheduled time">RESET</button>
+      <button type="button" onClick={timerActions.clear} style={btn(primary, false)} title="Drop the manual timer: back to the automatic 5:00 loop">RESET</button>
       <span style={{ font: '700 13px system-ui, sans-serif', color: '#fff', minWidth: 64, textAlign: 'center' }}>
-        {left != null ? `${clock(left)}${paused ? ' ⏸' : ''}` : 'AUTO'}
+        {left != null ? `${clock(left)}${paused ? ' ⏸' : ''}` : `AUTO ${clock(shownLeft(timer, now))}`}
       </span>
       <span style={{ width: 1, height: 24, background: 'rgba(255,255,255,0.2)', margin: '0 4px' }} />
       <span style={lab}>HIGHLIGHT</span>
@@ -442,7 +440,6 @@ const HighlightSchedule: React.FC<Props> = ({ tournament, round, matches: propMa
   // header: the next match (else the last one) of the whole round
   const nextAll = source.find((x) => !isPlayed(x.md));
   const currentNo = nextAll ? matchNo(nextAll.m, 0) : source.length ? matchNo(source[source.length - 1].m, 0) : null;
-  const nextTime = nextAll?.m.time;
 
   const runKey = `${run}`; // PREVIEW replays everything; the HIGHLIGHT mode only replays the played cards (below)
   const sHead = useSteps(80, runKey);
@@ -473,7 +470,7 @@ const HighlightSchedule: React.FC<Props> = ({ tournament, round, matches: propMa
           )}
         </div>
 
-        <TimerTile pal={pal} nextTime={nextTime} s={sTimer} />
+        <TimerTile pal={pal} s={sTimer} />
 
         {shown.map((c, i) => (
           <MatchCard
