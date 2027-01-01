@@ -11,6 +11,7 @@ import Papa from 'papaparse';
 import api from '../login/api.tsx';
 import { uploadToCloudinary, UPLOAD_PRESETS } from '../utils/cloudinaryUpload.tsx';
 import ImageStudio, { type StudioTarget } from './imageStudio/ImageStudio';
+import SquareCropModal from './SquareCropModal';
 import FlagPicker from '../components/FlagPicker';
 import type { ImageKind } from '../utils/imagePrep';
 import { getOrFetch, setCache, removeCache, teamsListCacheKey } from './cache';
@@ -18,6 +19,7 @@ import { useTeamDeleteRights } from './teamRights';
 import Navbar from './Navbar';
 import BulkSearchAddModal from './BulkSearchAddModal';
 import { RoleSelect, PlayerRolesModal } from './playerRoles';
+import { characterFor, isDefaultPhoto } from '../Themes/shared/defaultCharacter';
 
 // The page shows only the newest this-many teams (or this many search
 // matches); older teams are found through the search box.
@@ -41,12 +43,16 @@ interface Team {
   teamTag: string;
   teamFlag?: string;
   logo?: string;
+  /** Square 1080×1080 group roster photo (stored only for now). */
+  groupPhoto?: string;
   players: Player[];
   // Provided by the list endpoint (getAllTeams), which does NOT send the
   // full players array for perf reasons — just a count. Detail/edit fetches
   // (getTeamById) return the real `players` array, which we also keep in
   // sync here once loaded.
   playersCount?: number;
+  /** List endpoint, UID search only (4+ digits): the roster rows whose UID matched. */
+  uidMatches?: { playerName: string; playerId?: string; photo?: string }[];
   /** Owner account id; null/absent = a legacy team. */
   createdBy?: string | null;
 }
@@ -56,9 +62,10 @@ interface TeamForm {
   teamTag: string;
   logo: string;
   teamFlag: string;
+  groupPhoto: string;
 }
 
-const EMPTY_FORM: TeamForm = { teamFullName: '', teamTag: '', logo: '', teamFlag: '' };
+const EMPTY_FORM: TeamForm = { teamFullName: '', teamTag: '', logo: '', teamFlag: '', groupPhoto: '' };
 const EMPTY_PLAYER: Player = { playerName: '', playerId: '', photo: '' };
 
 // ── CSV bulk import ──────────────────────────────────────────────────────────
@@ -267,6 +274,11 @@ const STYLES = `
 .tm-card-flag { width: 18px; height: 13px; object-fit: cover; border: 1px solid #24262B; }
 .tm-card-name { font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 700; color: #F4F2EE; text-transform: uppercase; line-height: 1.25; margin-top: 4px; }
 .tm-card-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 14px; border-top: 1px solid #24262B; }
+.tm-card-uid { margin: 10px 0 2px; display: flex; flex-direction: column; gap: 6px; }
+.tm-card-uid-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: #131418; border: 1px solid #E11D2E55; min-width: 0; }
+.tm-card-uid-row img, .tm-card-uid-ph { width: 28px; height: 28px; object-fit: cover; flex-shrink: 0; background: #1B1C21; display: flex; align-items: center; justify-content: center; color: #55565C; }
+.tm-card-uid-name { font-size: 12px; color: #F4F2EE; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.tm-card-uid-id { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #93959C; flex-shrink: 0; }
 .tm-card-count { display: flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #93959C; }
 .tm-card-view { font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600; color: #55565C; }
 .tm-card:hover .tm-card-view { color: #E11D2E; }
@@ -365,7 +377,7 @@ const SearchInput = memo(({ onSearchChange }: { onSearchChange: (q: string) => v
       <input
         type="text" value={localQuery}
         onChange={e => setLocalQuery(e.target.value)}
-        placeholder="Search teams by name or tag…"
+        placeholder="Search teams by name, tag or player UID…"
         className="tm-input" style={{ paddingLeft: 34 }}
       />
     </div>
@@ -417,6 +429,21 @@ const TeamCard = memo(({
           <div className="tm-card-name">{team.teamFullName}</div>
         </div>
       </div>
+
+      {/* UID search: who was found on this team, with the photo uploaded HERE. */}
+      {team.uidMatches && team.uidMatches.length > 0 && (
+        <div className="tm-card-uid">
+          {team.uidMatches.map((p, i) => (
+            <div key={`${p.playerId}-${i}`} className="tm-card-uid-row" title={`UID ${p.playerId || ''} on ${team.teamFullName}`}>
+              {p.photo
+                ? <img src={thumbUrl(p.photo, 56)} alt="" width={28} height={28} loading="lazy" decoding="async" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} />
+                : <span className="tm-card-uid-ph"><FaUsers size={10} /></span>}
+              <span className="tm-card-uid-name">{p.playerName}</span>
+              <span className="tm-card-uid-id">{p.playerId}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="tm-card-foot">
         <span className="tm-card-count"><FaUsers size={10} /> {playerCount} player{playerCount === 1 ? '' : 's'}</span>
@@ -499,7 +526,7 @@ const DetailModal: React.FC<{
                     {isSelected && <FaCheck size={8} color="#fff" />}
                   </div>
                   {player.photo
-                    ? <img src={player.photo} alt={player.playerName} className="tm-player-avatar" width={32} height={32} loading="lazy" decoding="async" onError={e => e.currentTarget.src = './def_char.png'} />
+                    ? <img src={player.photo} alt={player.playerName} className="tm-player-avatar" width={32} height={32} loading="lazy" decoding="async" onError={e => { if (!isDefaultPhoto(e.currentTarget.src)) e.currentTarget.src = characterFor(player.playerId || player.playerName); }} />
                     : <div className="tm-player-avatar-ph">{initials}</div>}
                   <div className="tm-player-info">
                     <div className="tm-player-name">{player.playerName}</div>
@@ -533,6 +560,7 @@ const FormFields = memo(({
   handleSubmit, onCancel, submitting,
   handleLogoUpload, handleFlagUpload, handlePlayerPhotoUpload, handleManyPictures,
   handlePlayerPoseUpload, removePlayerPose, setTeamFlag,
+  handleGroupPhotoPick, clearGroupPhoto,
 }: {
   form: TeamForm;
   playersForm: Player[];
@@ -552,6 +580,8 @@ const FormFields = memo(({
   removePlayerPose: (index: number, url: string) => void;
   handleManyPictures: (files: File[]) => void;
   setTeamFlag: (url: string) => void;
+  handleGroupPhotoPick: (e: ChangeEvent<HTMLInputElement>) => void;
+  clearGroupPhoto: () => void;
 }) => {
   const idPrefix = editingTeamId ? 'edit' : 'new';
   const [dropping, setDropping] = useState(false);
@@ -604,6 +634,25 @@ const FormFields = memo(({
         </div>
       </div>
 
+      {/* Square group roster photo: cropped to 1080×1080 before upload. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <label htmlFor={`${idPrefix}-group`} className="tm-input" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', width: 'auto', flex: 1 }}
+          title="A square photo of the whole team — you crop it to 1080×1080 before it is uploaded">
+          <FaUpload size={12} style={{ color: '#E11D2E', flexShrink: 0 }} />
+          <span style={{ color: '#93959C', fontSize: 13 }}>{form.groupPhoto ? 'Change group roster photo' : 'Group roster photo'}</span>
+          <span style={{ color: '#55565C', fontSize: 12 }}>1080×1080</span>
+        </label>
+        <input id={`${idPrefix}-group`} type="file" accept="image/*" onChange={handleGroupPhotoPick} style={{ display: 'none' }} />
+        {form.groupPhoto && (
+          <>
+            <a href={form.groupPhoto} target="_blank" rel="noreferrer" title="Open full size">
+              <img src={form.groupPhoto} alt="Group roster" width={64} height={64} style={{ width: 64, height: 64, objectFit: 'cover', border: '1px solid #24262B', display: 'block' }} loading="lazy" decoding="async" />
+            </a>
+            <button type="button" onClick={clearGroupPhoto} className="tm-icon-btn danger" aria-label="Remove group roster photo" title="Remove group roster photo"><FaTimes size={11} /></button>
+          </>
+        )}
+      </div>
+
       <label htmlFor={`${idPrefix}-many`} className="tm-input"
         style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', borderStyle: 'dashed', flexWrap: 'wrap' }}
         title="Pick the logo, flag and every player photo together — they are cut out on this computer, matched to the right slot, and uploaded in one go">
@@ -632,7 +681,7 @@ const FormFields = memo(({
               Photo
             </label>
             <input id={`${idPrefix}-photo-${index}`} type="file" accept="image/*" onChange={e => handlePlayerPhotoUpload(index, e)} style={{ display: 'none' }} />
-            {player.photo && <img src={player.photo} alt="Preview" width={32} height={32} style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', border: '1px solid #24262B' }} loading="lazy" decoding="async" onError={e => e.currentTarget.src = './def_char.png'} />}
+            {player.photo && <img src={player.photo} alt="Preview" width={32} height={32} style={{ width: 32, height: 32, borderRadius: '50%', objectFit: 'cover', border: '1px solid #24262B' }} loading="lazy" decoding="async" onError={e => { if (!isDefaultPhoto(e.currentTarget.src)) e.currentTarget.src = characterFor(player.playerId || player.playerName); }} />}
             {playersForm.length > 1 && (
               <button type="button" onClick={() => removePlayerInput(index)} className="tm-icon-btn danger" aria-label="Remove player"><FaTrash size={11} /></button>
             )}
@@ -642,7 +691,7 @@ const FormFields = memo(({
             <span className="tm-mono" style={{ fontSize: 10, color: '#55565C', letterSpacing: '0.08em' }}>POSES</span>
             {(player.photos || []).map(url => (
               <span key={url} className="tm-pose">
-                <img src={url} alt="" width={28} height={28} loading="lazy" decoding="async" onError={e => e.currentTarget.src = './def_char.png'} />
+                <img src={url} alt="" width={28} height={28} loading="lazy" decoding="async" onError={e => { if (!isDefaultPhoto(e.currentTarget.src)) e.currentTarget.src = characterFor(player.playerId || player.playerName); }} />
                 <button type="button" aria-label="Remove pose" title="Remove this pose" onClick={() => removePlayerPose(index, url)}><FaTimes size={8} /></button>
               </span>
             ))}
@@ -715,6 +764,7 @@ const FormModal: React.FC<{
     teamTag: editingTeam.teamTag,
     logo: editingTeam.logo || '',
     teamFlag: editingTeam.teamFlag || '',
+    groupPhoto: editingTeam.groupPhoto || '',
   } : EMPTY_FORM);
   const [playersForm, setPlayersForm] = useState<Player[]>(
     editingTeam && editingTeam.players?.length ? editingTeam.players : [{ ...EMPTY_PLAYER }]
@@ -766,6 +816,21 @@ const FormModal: React.FC<{
     return c;
   }), []);
   const handleManyPictures = useCallback((files: File[]) => openStudio(files), [openStudio]);
+
+  // Group roster photo: own square crop (1080×1080), not the image studio.
+  const [groupCrop, setGroupCrop] = useState<File | null>(null);
+  const handleGroupPhotoPick = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) setGroupCrop(file);
+  }, []);
+  const clearGroupPhoto = useCallback(() => setForm(prev => ({ ...prev, groupPhoto: '' })), []);
+  const uploadGroupPhoto = useCallback(async (blob: Blob) => {
+    const name = (groupCrop?.name || 'group').replace(/\.[^.]+$/, '') + '.png';
+    const url = await uploadToCloudinary(blob, 'teams/group-photos', UPLOAD_PRESETS.photo, name, 'group');
+    setForm(prev => ({ ...prev, groupPhoto: url }));
+    setGroupCrop(null);
+  }, [groupCrop]);
 
   const studioTargets = useMemo<StudioTarget[]>(() => [
     { value: 'logo', label: 'Team logo', kind: 'logo' },
@@ -859,9 +924,14 @@ const FormModal: React.FC<{
             handlePlayerPoseUpload={handlePlayerPoseUpload}
             removePlayerPose={removePlayerPose}
             setTeamFlag={setTeamFlag}
+            handleGroupPhotoPick={handleGroupPhotoPick}
+            clearGroupPhoto={clearGroupPhoto}
           />
         </div>
       </div>
+      {groupCrop && (
+        <SquareCropModal file={groupCrop} onCancel={() => setGroupCrop(null)} onUse={uploadGroupPhoto} />
+      )}
       {studio && (
         <ImageStudio
           key={studio.key}

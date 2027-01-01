@@ -3,6 +3,7 @@ import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* THEME8 "WHITE LABEL" — Event MVP.
    Data preserved: MVP = top of computeFraggerScores(buildFraggerPool(matchDatas))
@@ -407,7 +408,7 @@ const PhotoCard: React.FC<{ mvp: MvpRow; torLogo?: string; primary: string; seco
             }}
           />
           <img
-            src={playerPhoto(mvp.picUrl, 'photoLarge') || DEF_PLAYER}
+            src={playerPhoto(mvp.picUrl, 'photoLarge') || characterForPlayer(mvp)}
             alt={mvp.playerName}
             style={{
               position: 'absolute',

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { compressForUpload, renameForBlob } from "./imagePrep/compress";
+import { compressForUpload, renameForBlob, type UploadKind } from "./imagePrep/compress";
 
 const CLOUD_NAME = "dczgqqgdp";
 const UPLOAD_URL = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`;
@@ -78,11 +78,13 @@ export const uploadToCloudinary = async (
   file: Blob,
   folder: string,
   uploadPreset: string,
-  filename?: string
+  filename?: string,
+  /** Overrides the size/quality kind taken from the preset (e.g. 'group' = 1080 px on the photo preset). */
+  kindOverride?: UploadKind
 ): Promise<string> => {
 
   // Store it small: resize + one lossy WebP pass (GIF / SVG pass through).
-  const kind = kindOfPreset(resolvePreset(uploadPreset));
+  const kind = kindOverride ?? kindOfPreset(resolvePreset(uploadPreset));
   if (kind) {
     const small = await compressForUpload(file, kind);
     if (small !== file) {

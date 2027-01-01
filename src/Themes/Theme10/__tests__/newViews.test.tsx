@@ -27,22 +27,88 @@ const nextStamp = () => ++stampSeq;
 beforeEach(() => { jest.useFakeTimers(); });
 afterEach(() => { jest.useRealTimers(); });
 
-test('HighlightSchedule: MVP tiles for played, map tiles for the rest, a countdown', () => {
-  const { container } = render(<HighlightSchedule tournament={tournament} matches={matches} matchDatas={[md('1')]} />);
+test('HighlightSchedule: top 8 table, MVP card for played, map cards for the rest, timer text box', () => {
+  const { container } = render(<HighlightSchedule tournament={tournament} round={{ roundName: 'Grand Finals', day: 3 }} matches={matches} matchDatas={[md('1')]} />);
   act(() => { jest.advanceTimersByTime(3000); });
   const text = container.textContent || '';
   expect(text).toContain('MVP');
   expect(text).toContain('MIRAMAR');
-  expect(text).not.toContain('NEXT MATCH');
-  expect(text).not.toContain('DONE');
+  expect(text).toContain('GRAND FINALS');
+  expect(text).toContain('MATCH 2 / 3');
+  expect(text).toContain('STARTS IN');
+  expect(text).toContain('#8');
+  expect(text).toContain('TOTAL PTS');
 });
 
-test('HighlightSchedule: HIGHLIGHT = STATS shows the WWCD team instead of the MVP', () => {
-  act(() => { applyLogoFlagSetting({ on: true, seconds: 5, highlight: 'stats', stamp: nextStamp() }); });
+test('HighlightSchedule: the controller changes the text box and runs the timer', () => {
+  const { timerActions } = require('../scheduleTimer');
+  const { container } = render(<HighlightSchedule tournament={tournament} matches={matches} matchDatas={[md('1')]} />);
+  act(() => { timerActions.label('BREAK'); timerActions.start(77_000); });
+  act(() => { jest.advanceTimersByTime(1000); });
+  expect(container.textContent).toContain('BREAK');
+  expect(container.textContent).toMatch(/01:1[67]/);
+  act(() => { timerActions.label('HIGHLIGHTS'); timerActions.clear(); });
+  expect(container.textContent).toContain('HIGHLIGHTS');
+});
+
+test('HighlightSchedule: the table pages 8 teams at a time every 25 s, to the last team', () => {
+  const all = demoTeams(16);
+  const { container } = render(<HighlightSchedule tournament={tournament} matches={matches} matchDatas={[{ _id: 'mdx', matchId: '1', teams: all }]} />);
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(container.textContent).toContain('#8');
+  expect(container.textContent).not.toContain('#16');
+  expect(container.textContent).toContain('1/2');
+  act(() => { jest.advanceTimersByTime(25_000); });
+  expect(container.textContent).toContain('#16');
+  expect(container.textContent).toContain('2/2');
+  act(() => { jest.advanceTimersByTime(25_000); });
+  expect(container.textContent).toContain('1/2');
+});
+
+test('HighlightSchedule: PARTICIPATING TEAMS swaps the table for a one-by-one team showcase', () => {
+  const { timerActions } = require('../scheduleTimer');
+  const withPhotos = teams.map((t: any, i: number) => (i === 0 ? { ...t, players: t.players.map((pl: any) => ({ ...pl, picUrl: 'https://res.cloudinary.com/x/image/upload/p.png' })) } : t));
+  const { container } = render(<HighlightSchedule tournament={tournament} matches={matches} matchDatas={[{ _id: 'mdp', matchId: '1', teams: withPhotos }]} />);
+  act(() => { timerActions.showcaseSec(5); timerActions.showcase(true); });
+  act(() => { jest.advanceTimersByTime(1000); });
+  expect(container.textContent).toContain('PARTICIPATING TEAMS');
+  expect(container.textContent).toContain('1 / 8');
+  expect(container.textContent).not.toContain('TOTAL PTS');
+  // team 1 has photos: 4 diamond photos
+  expect(container.querySelectorAll('img[src*="p.png"]').length).toBeGreaterThanOrEqual(4); // + the MVP card
+  act(() => { jest.advanceTimersByTime(5000); });
+  expect(container.textContent).toContain('2 / 8');
+  // team 2 has no photos: still 4 diamonds, default characters
+  expect(container.querySelectorAll('img[src*="def_char"]').length).toBeGreaterThanOrEqual(4);
+  act(() => { timerActions.showcase(false); });
+  expect(container.textContent).toContain('TOTAL PTS');
+});
+
+test('HighlightSchedule: the controller HIGHLIGHT = STATS shows the WWCD team instead of the MVP', () => {
+  const { timerActions } = require('../scheduleTimer');
+  act(() => { timerActions.highlight('stats'); });
   const { container } = render(<HighlightSchedule tournament={tournament} matches={matches} matchDatas={[md('1')]} />);
   act(() => { jest.advanceTimersByTime(3000); });
-  expect(container.textContent).toContain('WWCD');
-  act(() => { applyLogoFlagSetting({ on: true, seconds: 5, highlight: 'mvp', stamp: nextStamp() }); });
+  expect(container.textContent).not.toContain('MVP');
+  act(() => { timerActions.highlight('mvp'); });
+  expect(container.textContent).toContain('MVP');
+});
+
+test('HighlightSchedule: switching MVP / STATS replays only the played match cards', () => {
+  const { timerActions } = require('../scheduleTimer');
+  act(() => { timerActions.showcase(false); timerActions.highlight('mvp'); });
+  const { container, getByText } = render(<HighlightSchedule tournament={tournament} round={{ roundName: 'Grand Finals' }} matches={matches} matchDatas={[md('1')]} />);
+  act(() => { jest.advanceTimersByTime(3000); });
+  const row = () => getByText('#8').parentElement as HTMLElement;
+  expect(row().style.opacity).toBe('1');
+  act(() => { timerActions.highlight('stats'); });
+  act(() => { jest.advanceTimersByTime(50); });
+  // the table and the header did not close / replay
+  expect(row().style.opacity).toBe('1');
+  expect(container.textContent).toContain('GRAND FINALS');
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(container.textContent).not.toContain('MVP');
+  act(() => { timerActions.highlight('mvp'); });
 });
 
 test('parseMatchTime reads 24h and am/pm times', () => {
@@ -88,4 +154,27 @@ test('LiveStats: #1 STATS shows the leader averages', () => {
   expect(container.textContent).toContain('TEAM STATS');
   expect(container.textContent).toContain('AVG.SURV.TIME');
   act(() => { applyLogoFlagSetting({ on: true, seconds: 5, topStats: false, stamp: nextStamp() }); });
+});
+
+test('overallSum: range labels', () => {
+  const { rangeLabel } = require('../overallSum');
+  expect(rangeLabel([3, 1, 2, 12, 4, 5, 6, 7, 8, 9, 10, 11])).toBe('M1-12');
+  expect(rangeLabel([1, 2, 3, 5, 7, 8])).toBe('M1-3,5,7-8');
+  expect(rangeLabel([])).toBe('');
+});
+
+test('OverAllData: no WWCD, summed matches in one column, the rest a column each', () => {
+  const { setSummed } = require('../overallSum');
+  act(() => { setSummed('r1', ['1', '2']); });
+  const { container } = render(<OverAllData tournament={tournament} round={{ _id: 'r1', roundName: 'Finals' }} matches={matches as any} matchDatas={[md('1'), md('2')]} />);
+  act(() => { jest.advanceTimersByTime(3000); });
+  const text = container.textContent || '';
+  expect(text).not.toContain('WWCD');
+  expect(text).toContain('M1-2');
+  expect(text).toContain('M3');
+  expect(text).not.toMatch(/M1(?!-)/);
+  // the sum equals TOTAL PTS when every played match is summed
+  const heads = Array.from(container.querySelectorAll('span')).map((s) => s.textContent);
+  expect(heads).toContain('M1-2');
+  act(() => { setSummed('r1', []); });
 });

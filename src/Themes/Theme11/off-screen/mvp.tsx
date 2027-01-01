@@ -12,6 +12,7 @@ import { useLocalWeaponDetails } from '../../shared/hooks/useLocalWeaponDetails'
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { isPlayerDead } from '../../shared/hooks/unsortteams';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* FOREST — MVP (redesign: player left, everything else in one box).
    Data pipeline unchanged: top fragger by the single-match Fragger Score,
@@ -1145,11 +1146,11 @@ const Mvp: React.FC<MatchFragrsProps> = ({ tournament, round, matchData, weaponD
               }}
             >
               <img
-                src={playerPhoto(topPlayer.picUrl, 'photoLarge') || '/def_char.avif'}
+                src={playerPhoto(topPlayer.picUrl, 'photoLarge') || characterForPlayer(topPlayer)}
                 alt={topPlayer.playerName || 'Player'}
                 style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', objectPosition: 'bottom center' }}
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/def_char.avif';
+                  (e.target as HTMLImageElement).src = characterForPlayer(topPlayer);
                 }}
               />
             </div>

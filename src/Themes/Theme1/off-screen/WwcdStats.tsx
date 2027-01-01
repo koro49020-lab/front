@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: SocketManager import removed, along with the local matchData mirror
 // state and the six manual socket event handlers. PublicThemeRenderer owns
 // the single socket connection and passes freshly-merged matchData down as
@@ -162,7 +163,7 @@ const WwcdStats: React.FC<WwcdSummaryProps> = ({ tournament, round, match, match
           </div>
       <img
         key={player._id || idx}
-        src={playerPhoto(player.picUrl) || "/def_char.avif"}
+        src={playerPhoto(player.picUrl) || characterForPlayer(player)}
         alt={player.playerName}
      className="w-[300px] h-[350px] object-cover "
       />
@@ -211,7 +212,7 @@ const WwcdStats: React.FC<WwcdSummaryProps> = ({ tournament, round, match, match
           </div>
        <img
          key={player._id || idx}
-         src={playerPhoto(player.picUrl) || "/def_char.avif"}
+         src={playerPhoto(player.picUrl) || characterForPlayer(player)}
          alt={player.playerName}
       className="w-[300px] h-[350px] object-cover "
        />

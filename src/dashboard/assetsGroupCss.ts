@@ -30,6 +30,12 @@ export const ASSETS_GROUP_CSS = `
 .hd-tile-copy.copied { border-color: #4ADE80; color: #4ADE80; }
 .hd-asset-fits { display: inline-flex; gap: 4px; margin-left: auto; }
 .hd-asset-tile { padding: 6px 12px 6px 6px; }
+.hd-asset-tile.is-bg { border-color: #4ADE80; box-shadow: inset 0 0 0 1px #4ADE80; }
+.hd-asset-bg { width: auto; padding: 0 6px; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: .06em; }
+.hd-asset-bg .hd-bg-box { width: 11px; height: 11px; border: 1px solid currentColor; display: inline-flex; align-items: center; justify-content: center; font-size: 8px; }
+.hd-asset-bg.on { border-color: #4ADE80; color: #0B0C10; background: #4ADE80; }
+.hd-asset-bg:disabled { opacity: .5; cursor: default; }
+.hd-asset-bg-badge { position: absolute; right: 2px; top: 2px; background: #4ADE80; color: #0B0C10; font-size: 8px; font-weight: 700; padding: 1px 3px; line-height: 1; pointer-events: none; }
 .hd-asset-thumb { width: 44px; height: 44px; flex: none; object-fit: contain; background: repeating-conic-gradient(#1A1B1F 0 25%, #111215 0 50%) 0 0 / 10px 10px; border: 1px solid #24262B; }
 .hd-asset-add { border-style: dashed; }
 .hd-asset-del.sure { border-color: #F4636F; color: #F4636F; }

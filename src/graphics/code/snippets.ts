@@ -99,7 +99,7 @@ function TopTeamPhotos({ team }: { team?: any }) {
             animate={dead ? { x: [0, -18, -6], opacity: 0.5, filter: 'grayscale(1)' } : { x: 0, opacity: 1, filter: 'grayscale(0)' }}
             transition={{ duration: 0.5 }}
           >
-            <img src={p.picUrl || '/def_char.png'} alt="" className="h-full w-full object-cover" />
+            <img src={p.picUrl || '/def_char.avif'} alt="" className="h-full w-full object-cover" />
             {dead && (
               <motion.div
                 className="absolute left-[10%] top-1/2 h-[12px] w-[80%] origin-left -rotate-[24deg] bg-red-600"

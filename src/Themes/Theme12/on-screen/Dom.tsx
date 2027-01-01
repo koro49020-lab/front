@@ -7,6 +7,7 @@ import StolenFromStrip from '../../shared/overlays/StolenFromStrip';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // freshly-merged `matchData` down as a prop. Milestone DETECTION (first
 // blood, kill streaks, grenade / vehicle / damage / airdrop) is the shared
@@ -608,7 +609,7 @@ const MilestoneCard: React.FC<{ data: Shown }> = ({ data }) => {
         <div style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-end' }}>
           <img
             className="fd-photo"
-            src={playerPhoto(data.picUrl) || '/def_char.png'}
+            src={playerPhoto(data.picUrl) || characterForPlayer(data)}
             alt={data.playerName}
             style={{
               display: 'block',
@@ -620,7 +621,7 @@ const MilestoneCard: React.FC<{ data: Shown }> = ({ data }) => {
               filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.5))',
             }}
             onError={(e) => {
-              (e.target as HTMLImageElement).src = '/def_char.png';
+              (e.target as HTMLImageElement).src = characterForPlayer(data);
             }}
           />
         </div>

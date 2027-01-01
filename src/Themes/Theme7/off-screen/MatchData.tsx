@@ -5,6 +5,7 @@ import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/of
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -223,7 +224,7 @@ const MatchDataComponent: React.FC<MatchDataProps> = ({ tournament, round, match
                   }}
                 >
                   <img
-                    src={playerPhoto(player.picUrl) || '/def_char.avif'}
+                    src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                     alt={player.playerName}
                     className="w-full h-full object-cover"
                   />

@@ -7,6 +7,7 @@ import {
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* FOREST — Overall Standings.
    Data preserved: computeRankedStandings(matchDatas), or the overallData
@@ -750,11 +751,11 @@ const BandPhoto: React.FC<{ p: RosterPlayer; left: number; w: number; h: number;
       }}
     >
       <img
-        src={playerPhoto(p.pic) || DEF_PLAYER}
+        src={playerPhoto(p.pic) || characterForPlayer(p)}
         alt={p.name}
         style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', objectPosition: 'bottom center', filter: lit ? 'brightness(1)' : 'brightness(0)', transition: `filter ${S(600)}ms ease` }}
         onError={(e) => {
-          (e.target as HTMLImageElement).src = DEF_PLAYER;
+          (e.target as HTMLImageElement).src = characterForPlayer(p);
         }}
       />
     </div>

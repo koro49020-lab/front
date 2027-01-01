@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState, create
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 /* FOREST — Match Standings, ALL teams in one piece (no paging).
    Standings come from computeMatchStandings exactly as before; rows show the
    TEAM TAG. The match leader gets the whole left side with its players; every
@@ -727,11 +728,11 @@ const LeadPhoto: React.FC<{ p: LeadPlayer; left: number; w: number; h: number; z
       }}
     >
       <img
-        src={playerPhoto(p.picUrl) || '/def_char.avif'}
+        src={playerPhoto(p.picUrl) || characterForPlayer(p)}
         alt={p.playerName}
         style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', objectPosition: 'bottom center' }}
         onError={(e) => {
-          (e.target as HTMLImageElement).src = '/def_char.avif';
+          (e.target as HTMLImageElement).src = characterForPlayer(p);
         }}
       />
     </div>

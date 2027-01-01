@@ -108,7 +108,7 @@ export function renderThemeView(view: string, theme: string, d: ThemeViewData): 
     case 'EventMvp':
       return renderComp('EventMvp', { tournament, round, overallData, matches, matchDatas });
     case 'MatchSummary':
-      return renderComp('MatchSummary', { tournament, round, match, matchData });
+      return renderComp('MatchSummary', { tournament, round, match, matchData, matches });
     case 'playerH2H':
       return renderComp('PlayerH2H', { tournament, round, match, matchData });
     case 'TeamH2H':

@@ -72,7 +72,9 @@ const FraggerCard = ({ p, rank, order, run, pal, overall, weapon }: {
   const weaponH = weapon ? (hero ? 50 : 44) : 0;
   return (
     <div style={{ position: 'relative', width: w, height: h, flex: 'none', alignSelf: 'flex-end' }}>
-      <Slab w={w} h={h} s={s} bg={`linear-gradient(180deg, ${hero ? pal.block : pal.dark} 0%, rgba(8,9,16,.95) 72%)`} style={{ left: 0, top: 0 }}>
+      {/* offset 0: the kit's black back-plate stays fully behind the card
+          instead of peeking out at the bottom-left */}
+      <Slab w={w} h={h} s={s} offset={0} bg={`linear-gradient(180deg, ${hero ? pal.block : pal.dark} 0%, rgba(8,9,16,.95) 72%)`} style={{ left: 0, top: 0 }}>
         <div style={{ position: 'absolute', inset: 0, background: 'repeating-linear-gradient(135deg, rgba(255,255,255,.05) 0 20px, rgba(255,255,255,0) 20px 60px)' }} />
         <span style={{ position: 'absolute', left: 16, top: 10, fontFamily: FONT, fontSize: hero ? 120 : 84, lineHeight: 1, color: '#fff', fontStyle: 'italic', textShadow: '0 4px 14px rgba(0,0,0,.45)', zIndex: 2 }}>
           #{rank}

@@ -1,4 +1,8 @@
-// New-shell left dock (W1): two tabs, Add and Layers.
+// New-shell left dock. It follows the step (StepRail):
+//   Design     Add | Layers
+//   Link data  Live data (registered left panels for step 'data': drag a field onto a box) | Layers
+//   Animate    Layers only (pick the box to animate)
+// Originally (W1) two tabs, Add and Layers:
 //   Add = one place for everything you put on the canvas: templates and live parts
 //   (first in Simple), shapes and text, built-in graphics, your pictures.
 //   HTML / Code inserts are Pro only (F4). Registered left-dock panels (slots.ts,
@@ -20,6 +24,7 @@ import { PanelBoundary } from './PanelBoundary.tsx';
 import type { LeftDockProps, LeftTab } from './LeftDock.tsx';
 import { usePanels } from './slots.ts';
 import type { UiMode } from './uiMode.ts';
+import { railOf, type RailStep } from './StepRail.tsx';
 
 type AddSection = 'insert' | 'graphics' | 'assets';
 const SECTIONS: ReadonlyArray<{ id: AddSection; label: string; title: string }> = [
@@ -30,25 +35,35 @@ const SECTIONS: ReadonlyArray<{ id: AddSection; label: string; title: string }> 
 
 export interface AddDockProps extends LeftDockProps {
   uiMode: UiMode;
+  /** The StepRail step (default Design). */
+  step?: RailStep;
 }
 
 export function AddDock(p: AddDockProps) {
   const { leftTab, setLeftTab, selEl, readOnly, uiMode } = p;
-  const tab: 'add' | 'layers' = leftTab === 'layers' ? 'layers' : 'add';
+  const step = p.step || 'design';
+  const tab: 'add' | 'live' | 'layers' = step === 'motion' || leftTab === 'layers' ? 'layers' : step === 'data' ? 'live' : 'add';
   const section: AddSection = leftTab === 'graphics' || leftTab === 'assets' ? leftTab : 'insert';
-  const extra = usePanels({ dock: 'left', uiMode });
+  const extra = usePanels({ dock: 'left', uiMode }).filter((s) => s.step === 'all' || railOf(s.step) === step);
   const simple = uiMode === 'simple';
+  const tabs = step === 'design'
+    ? [{ id: 'add', label: 'Add' }, { id: 'layers', label: 'Layers' }]
+    : step === 'data' ? [{ id: 'live', label: 'Live data' }, { id: 'layers', label: 'Layers' }] : null;
   return (
     <div className={cx('w-64 shrink-0 flex-col border-r border-white/10 bg-neutral-900/60', p.hidden ? 'hidden' : 'flex')} data-testid="add-dock">
       <div className="flex items-stretch">
         <div className="min-w-0 flex-1">
-          <Tabs
-            tabs={[{ id: 'add', label: 'Add' }, { id: 'layers', label: 'Layers' }] as const}
-            value={tab}
-            onChange={(t) => setLeftTab(t === 'layers' ? 'layers' : section)}
-          />
+          {tabs ? (
+            <Tabs
+              tabs={tabs as Array<{ id: 'add' | 'live' | 'layers'; label: string }>}
+              value={tab}
+              onChange={(t) => setLeftTab(t === 'layers' ? 'layers' : t === 'live' ? 'dataPanel' : section)}
+            />
+          ) : (
+            <div className="border-b border-white/5 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-300">Layers</div>
+          )}
         </div>
-        <div className="flex items-center border-b border-white/5 pr-2 pt-2"><InfoButton topic={tab === 'layers' ? 'layers' : section} /></div>
+        <div className="flex items-center border-b border-white/5 pr-2 pt-2"><InfoButton topic={tab === 'layers' ? 'layers' : tab === 'live' ? 'dataPanel' : section} /></div>
       </div>
       {tab === 'add' && (
         <div className="flex gap-1 border-b border-white/5 px-2 py-1.5" role="group" aria-label="What to add" data-testid="add-sections">
@@ -68,7 +83,17 @@ export function AddDock(p: AddDockProps) {
       )}
       <div className="min-h-0 flex-1 overflow-auto">
         <PanelBoundary name="Left panel">
-          {tab === 'layers' ? (
+          {tab !== 'layers' && step !== 'design' && (
+            <div className="border-b border-white/5 px-3 py-2 text-[10px] text-slate-400">
+              {step === 'data' ? 'Drag a field onto a box on the canvas, or click a box and use “Show data” on the right.' : 'Click a layer (or a box on the canvas) to animate it.'}
+            </div>
+          )}
+          {tab === 'layers' && step === 'motion' && (
+            <div className="border-b border-white/5 px-3 py-2 text-[10px] text-slate-400">Click a layer (or a box on the canvas) to animate it.</div>
+          )}
+          {tab === 'live' ? (
+            extra.length ? null : <div className="px-3 py-3 text-[11px] text-slate-500">No live fields to show yet.</div>
+          ) : tab === 'layers' ? (
             <LayersPanel
               elements={p.doc.elements}
               selected={p.selected}
@@ -112,7 +137,7 @@ export function AddDock(p: AddDockProps) {
               templatesFirst={simple}
             />
           )}
-          {tab === 'add' && extra.map((slot) => (
+          {(tab === 'add' || tab === 'live') && extra.map((slot) => (
             <PanelBoundary key={slot.id} name={slot.title}>
               <div data-panel={slot.id}>{slot.render()}</div>
             </PanelBoundary>

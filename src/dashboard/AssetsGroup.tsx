@@ -46,7 +46,13 @@ const AssetsGroup: React.FC<{
   filter?: string;
   /** Called after every successful save, with the stored list. */
   onSaved?: (assets: HudAsset[]) => void;
-}> = ({ tournamentId, initial, filter, onSaved }) => {
+  /** URL of the tournament's background: that asset's BG tick shows ticked. */
+  backgroundUrl?: string | null;
+  /** Given → every tile gets a BG tick; the parent sets (or, for the ticked one, clears) the background. */
+  onToggleBackground?: (asset: HudAsset) => void;
+  /** Disables the BG ticks while a background save is running. */
+  backgroundBusy?: boolean;
+}> = ({ tournamentId, initial, filter, onSaved, backgroundUrl, onToggleBackground, backgroundBusy }) => {
   const [assets, setAssets] = useState<HudAsset[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -256,12 +262,13 @@ const AssetsGroup: React.FC<{
           </div>
       <div className="hd-tiles">
         {shownAssets.filter((a) => assetCategory(a) === cat).map((a) => (
-          <div key={a.id} className="hd-tile hd-asset-tile" title={`${a.label} — opens the OBS link`} onClick={() => !editing && window.open(assetLink(a, fit), '_blank')}>
+          <div key={a.id} className={`hd-tile hd-asset-tile${onToggleBackground && backgroundUrl === a.url ? ' is-bg' : ''}`} title={`${a.label} — opens the OBS link`} onClick={() => !editing && window.open(assetLink(a, fit), '_blank')}>
             <span style={{ position: 'relative', display: 'inline-flex' }}>
               <AssetThumb className="hd-asset-thumb" asset={a} />
               {assetKind(a) === 'video' && (
                 <FaPlay style={{ position: 'absolute', left: 4, bottom: 4, fontSize: 10, color: '#fff', filter: 'drop-shadow(0 0 2px #000)' }} />
               )}
+              {onToggleBackground && backgroundUrl === a.url && <span className="hd-asset-bg-badge">BG</span>}
             </span>
             <span className="hd-tile-text">
               {editing?.id === a.id ? (
@@ -283,6 +290,21 @@ const AssetsGroup: React.FC<{
               </span>
             </span>
             <FaExternalLinkAlt className="hd-tile-ic" />
+            {onToggleBackground && (() => {
+              const on = backgroundUrl === a.url;
+              return (
+                <button
+                  type="button"
+                  className={`hd-tile-copy hd-asset-bg${on ? ' on' : ''}`}
+                  aria-pressed={on}
+                  disabled={backgroundBusy}
+                  title={on ? 'This is the tournament background. Click to remove it.' : 'Tick to make this the tournament background'}
+                  onClick={(e) => { e.stopPropagation(); onToggleBackground(a); }}
+                >
+                  <span className="hd-bg-box">{on ? <FaCheck /> : null}</span>BG
+                </button>
+              );
+            })()}
             <button type="button" className={`hd-tile-copy ${copied === a.id ? 'copied' : ''}`} title="Copy the OBS browser link" onClick={(e) => { e.stopPropagation(); copy(a); }}>
               {copied === a.id ? <FaCheck /> : <FaLink />}
             </button>

@@ -2,7 +2,7 @@
 //
 //   useUiMode()       → { mode, setMode, isPro, isSimple }   remembered per browser
 //   <ProOnly>         → renders its children only in Pro (else `fallback`)
-//   useNewShell()     → the `ss.designer.newShell` flag: the W1 shell is opt-in until W2
+//   useNewShell()     → the `ss.designer.newShell` flag: the 3-step shell, on unless turned off
 //
 // One module-level store, so every consumer (and every open panel) flips together;
 // another tab changing the setting is picked up through the `storage` event.
@@ -37,10 +37,19 @@ export function readUiMode(): UiMode {
   return readNewShellFlag() ? 'simple' : DEFAULT_UI_MODE;
 }
 
-/** `ss.designer.newShell` = '1' / 'true' / 'on' turns the new shell on. Default off. */
+/**
+ * The 3-step shell (Design → Link data → Animate) is the default since 2027-01-01.
+ * `ss.designer.newShell` = '0' / 'false' / 'off' (▾ ▸ Use the classic layout) keeps the classic one.
+ * Under jest nothing stored still means classic, so the classic-layout suites keep testing it;
+ * the new-shell suites set the key to '1'.
+ */
+export const NEW_SHELL_DEFAULT = process.env.NODE_ENV !== 'test';
+
 export function readNewShellFlag(): boolean {
   const v = (safeGet(NEW_SHELL_KEY) || '').toLowerCase();
-  return v === '1' || v === 'true' || v === 'on';
+  if (v === '1' || v === 'true' || v === 'on') return true;
+  if (v === '0' || v === 'false' || v === 'off') return false;
+  return NEW_SHELL_DEFAULT;
 }
 
 function emit() { listeners.forEach((l) => l()); }

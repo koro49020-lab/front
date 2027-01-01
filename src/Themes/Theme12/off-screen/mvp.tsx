@@ -3,11 +3,12 @@
 // Score, alive-MVP survival floor, weapon-detail feed from the local relay
 // (most used weapon), demo numbers off an overlay route.
 //
-//   [team logo, huge, faded]        (player cut-out)      ▐ M ▌  ← giant tilted
-//                                                          ▐ V ▌     accent letters
-//   6       1,008     22:49     1                          ▐ P ▌
-//   ELIMS   DAMAGE    SURV.TIME ASSISTS                [logo] TAG NAME
-//   MOST USED WEAPON  AUG                          [ROUND DAY │ MATCH n/N]
+//   [team logo, huge, faded]        (player cut-out)   ██ accent slab, giant
+//                                                      ██ black "MVP" letters
+//   5      676     27:15     3                         ██ running top→bottom
+//   ▀ELIMS ▏DAMAGE ▏SURV.TIME▏ASSISTS▀ (accent strip)       [team logo]
+//   ███ black band: MOST USED WEAPON  AUG ██████   [flag] TAG NAME
+//                                              [■ROUND DAY■ MATCH n/N]
 //
 // Manual event (round API off): KILLS · TEAM KILLS · KILL SHARE · PLACE PTS.
 import React, { useMemo, useState } from 'react';
@@ -18,8 +19,8 @@ import { useLocalWeaponDetails } from '../../shared/hooks/useLocalWeaponDetails'
 import { mostUsedWeapon } from '../../shared/weapons';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { isPlayerDead } from '../../shared/hooks/unsortteams';
-import { manualMode, teamKills, WHITE, FONT_HEAD, hexA, mix } from '../kit';
-import { Stage, ContextPill, Photo, NoData, usePal, useAfter, useCountUp, EASE } from '../screen';
+import { manualMode, teamKills, WHITE, INK, FONT_HEAD, hexA, mix, contextPill } from '../kit';
+import { Stage, Photo, Flag, NoData, usePal, useAfter, useCountUp, EASE } from '../screen';
 
 interface Props {
   tournament: { primaryColor?: string; secondaryColor?: string; torLogo?: string };
@@ -32,13 +33,20 @@ interface Props {
 
 const DEMO_PLAYER = { _id: 'demo', playerName: 'LOST', teamTag: 'S2G', teamLogo: '/def_logo.png', killNum: 6, numericDamage: 1008, survivalTime: 1369, assists: 1, picUrl: '' };
 
-const Stat: React.FC<{ value: number | string; label: string; on: boolean; delay: number }> = ({ value, label, on, delay }) => {
+/** x where the accent slab starts */
+const SLAB_X = 1240;
+
+const Stat: React.FC<{ value: number | string; on: boolean; delay: number }> = ({ value, on, delay }) => {
   const isNum = typeof value === 'number';
   const v = useCountUp(isNum ? (value as number) : 0, on, 900);
   return (
-    <motion.div initial={{ opacity: 0, y: 24 }} animate={on ? { opacity: 1, y: 0 } : {}} transition={{ duration: 0.5, ease: EASE, delay }} style={{ minWidth: 150 }}>
-      <div style={{ fontFamily: FONT_HEAD, fontWeight: 800, fontSize: 96, lineHeight: 0.85, fontVariantNumeric: 'tabular-nums' }}>{isNum ? Math.round(v).toLocaleString('en-US') : value}</div>
-      <div style={{ fontFamily: FONT_HEAD, fontWeight: 700, fontSize: 22, letterSpacing: '0.08em', marginTop: 8, color: 'rgba(255,255,255,.85)' }}>{label}</div>
+    <motion.div
+      initial={{ opacity: 0, y: 30 }}
+      animate={on ? { opacity: 1, y: 0 } : {}}
+      transition={{ duration: 0.5, ease: EASE, delay }}
+      style={{ fontFamily: FONT_HEAD, fontWeight: 700, fontSize: 118, lineHeight: 0.8, fontVariantNumeric: 'tabular-nums', textAlign: 'center', textShadow: '0 6px 24px rgba(0,0,0,.45)' }}
+    >
+      {isNum ? Math.round(v).toLocaleString('en-US') : value}
     </motion.div>
   );
 };
@@ -100,53 +108,103 @@ const Mvp: React.FC<Props> = ({ tournament, round, match, matchData, matches, we
 
   const teamLogo = team?.teamLogo || player?.teamLogo;
   const name = `${String(player?.teamTag || team?.teamTag || '').toUpperCase()} ${String(player?.playerName || '').toUpperCase()}`.trim();
+  const [ctxLeft, ctxRight] = contextPill(round, match?.matchNo ?? match?._matchNo ?? null, matches?.length ?? null);
+  const dark = mix(pal.gold, '#000000', 0.55);
+  const bandLabel: React.CSSProperties = { fontFamily: FONT_HEAD, fontWeight: 700, fontSize: 36, lineHeight: 1, paddingBottom: 6, borderBottom: `4px solid ${pal.gold}`, marginBottom: 8, whiteSpace: 'nowrap' };
+  const bandValue: React.CSSProperties = { fontFamily: FONT_HEAD, fontWeight: 800, fontSize: 104, lineHeight: 0.8, whiteSpace: 'nowrap' };
 
   return (
     <Stage tournament={tournament} pal={pal} previewLabel="▶ PREVIEW MVP" onPreview={() => { setPreview(true); setRun((r) => r + 1); }}>
       {!player ? (
         <NoData text="NO MATCH DATA" pal={pal} />
       ) : (
-        <div key={playKey} style={{ position: 'absolute', inset: 0 }}>
+        <div key={playKey} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+          {/* darken the left side so the numbers read; the heat streak stays up top */}
+          <div style={{ position: 'absolute', left: 0, top: 0, width: SLAB_X, height: 1080, background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.35) 45%, rgba(0,0,0,.6) 100%)' }} />
+
           {/* team logo watermark */}
-          <motion.div initial={{ opacity: 0, scale: 1.1 }} animate={{ opacity: on ? 0.28 : 0, scale: 1 }} transition={{ duration: 1, ease: EASE }} style={{ position: 'absolute', left: 40, top: 60, width: 820, height: 620 }}>
-            <TeamLogo logo={teamLogo} fallback="/def_logo.png" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'saturate(1.3)' }} />
+          <motion.div initial={{ opacity: 0, scale: 1.08 }} animate={{ opacity: on ? 0.55 : 0, scale: 1 }} transition={{ duration: 1, ease: EASE }} style={{ position: 'absolute', left: 10, top: 180, width: 900, height: 660 }}>
+            <TeamLogo logo={teamLogo} fallback="/def_logo.png" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', filter: 'saturate(1.2) brightness(.8)' }} />
           </motion.div>
 
-          {/* giant tilted MVP letters on an accent slab, right */}
+          {/* accent slab with giant black MVP letters, right */}
           <motion.div
-            initial={{ x: 400 }}
-            animate={{ x: on ? 0 : 400 }}
+            initial={{ x: 700 }}
+            animate={{ x: on ? 0 : 700 }}
             transition={{ duration: 0.7, ease: EASE }}
-            style={{ position: 'absolute', right: -60, top: -40, width: 560, height: 1160, transform: 'skewX(-10deg)', background: `linear-gradient(180deg, ${pal.gold} 0%, ${mix(pal.gold, '#000000', 0.35)} 100%)`, overflow: 'hidden' }}
+            style={{ position: 'absolute', left: SLAB_X, right: 0, top: 0, bottom: 0, background: pal.gold, overflow: 'hidden' }}
           >
-            <div style={{ position: 'absolute', left: 60, top: 40, transform: 'skewX(10deg) rotate(90deg)', transformOrigin: 'left top', marginLeft: 330, fontFamily: FONT_HEAD, fontWeight: 800, fontStyle: 'italic', fontSize: 470, lineHeight: 0.8, color: hexA('#000000', 0.18), whiteSpace: 'nowrap', letterSpacing: '-0.02em' }}>MVP</div>
+            <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 800, overflow: 'hidden' }}>
+              <motion.div
+                initial={{ y: -120, opacity: 0 }}
+                animate={{ y: on ? 0 : -120, opacity: on ? 1 : 0 }}
+                transition={{ duration: 0.9, ease: EASE, delay: 0.2 }}
+                style={{ position: 'absolute', left: 40, top: -30, writingMode: 'vertical-rl', textOrientation: 'sideways', fontFamily: FONT_HEAD, fontWeight: 800, fontSize: 820, lineHeight: 0.78, letterSpacing: '-0.03em', color: hexA('#000000', 0.92), whiteSpace: 'nowrap', userSelect: 'none' }}
+              >
+                MVP
+              </motion.div>
+            </div>
+            <div style={{ position: 'absolute', left: 0, right: 0, top: 800, height: 18, background: `linear-gradient(90deg, ${hexA('#000000', 0)} 0%, ${hexA('#000000', 0.55)} 100%)` }} />
           </motion.div>
+
+          {/* black band under the numbers */}
+          <motion.div
+            initial={{ clipPath: 'inset(0 100% 0 0)' }}
+            animate={{ clipPath: nums ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)' }}
+            transition={{ duration: 0.6, ease: EASE }}
+            style={{ position: 'absolute', left: 0, top: 836, width: SLAB_X + 80, height: 152, background: `linear-gradient(90deg, ${hexA(INK, 0.96)} 0%, ${hexA(INK, 0.96)} 75%, ${hexA(INK, 0.6)} 100%)`, zIndex: 1 }}
+          />
 
           {/* the player */}
-          <Photo url={player.picUrl} on={on} delay={250} style={{ position: 'absolute', left: 900, bottom: 0, width: 640, height: 1000, zIndex: 2 }} />
+          <Photo url={player.picUrl} on={on} delay={250} style={{ position: 'absolute', left: 740, bottom: 0, width: 860, height: 940, zIndex: 2 }} />
 
-          {/* MVP word + name, right */}
-          <motion.div initial={{ opacity: 0, x: 60 }} animate={{ opacity: on ? 1 : 0, x: on ? 0 : 60 }} transition={{ duration: 0.6, ease: EASE, delay: 0.5 }} style={{ position: 'absolute', right: 70, bottom: 150, textAlign: 'right', zIndex: 3 }}>
-            <div style={{ fontFamily: FONT_HEAD, fontWeight: 800, fontStyle: 'italic', fontSize: 150, lineHeight: 0.85, color: WHITE, textShadow: '0 8px 30px rgba(0,0,0,.4)' }}>MVP</div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, marginTop: 10 }}>
-              <TeamLogo logo={teamLogo} fallback="/def_logo.png" alt="" style={{ width: 64, height: 64, objectFit: 'contain' }} />
-              <span style={{ fontFamily: FONT_HEAD, fontWeight: 800, fontSize: 64, lineHeight: 1, whiteSpace: 'nowrap' }}>{name}</span>
+          {/* numbers over the accent label strip, lower left */}
+          <div style={{ position: 'absolute', left: 52, top: 700, display: 'flex', alignItems: 'flex-end', zIndex: 3 }}>
+            {cells.map((c, i) => (
+              <div key={c.label} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', minWidth: 140 }}>
+                <Stat value={c.value} on={nums} delay={i * 0.08} />
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: on ? 1 : 0 }}
+                  transition={{ duration: 0.4, delay: 0.55 + i * 0.06 }}
+                  style={{
+                    marginTop: 14, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 34px', position: 'relative',
+                    background: i === cells.length - 1 ? `linear-gradient(90deg, ${dark} 0%, ${hexA(INK, 0.85)} 100%)` : i === 0 ? pal.gold : `linear-gradient(90deg, ${pal.gold} 0%, ${dark} 100%)`,
+                    fontFamily: FONT_HEAD, fontWeight: 700, fontSize: 34, lineHeight: 1, whiteSpace: 'nowrap', color: WHITE,
+                  }}
+                >
+                  {c.label}
+                  {i < cells.length - 1 && <span style={{ position: 'absolute', right: 0, top: 8, bottom: 8, width: 3, background: hexA('#000000', 0.55) }} />}
+                </motion.div>
+              </div>
+            ))}
+          </div>
+
+          {/* most used weapon (or MATCH MVP when there is none), in the band */}
+          <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: nums ? 1 : 0, x: nums ? 0 : -30 }} transition={{ duration: 0.5, ease: EASE, delay: 0.45 }} style={{ position: 'absolute', left: 80, top: 880, display: 'flex', alignItems: 'flex-end', gap: 28, zIndex: 3 }}>
+            <span style={bandLabel}>{!manual && weapon ? 'MOST USED WEAPON' : 'MATCH'}</span>
+            <span style={bandValue}>{!manual && weapon ? weapon.toUpperCase() : 'MVP'}</span>
+          </motion.div>
+
+          {/* team logo, flag, name — right, on the slab */}
+          <motion.div initial={{ opacity: 0, x: 60 }} animate={{ opacity: on ? 1 : 0, x: on ? 0 : 60 }} transition={{ duration: 0.6, ease: EASE, delay: 0.5 }} style={{ position: 'absolute', right: 62, top: 620, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', zIndex: 3 }}>
+            <TeamLogo logo={teamLogo} fallback="/def_logo.png" alt="" style={{ width: 160, height: 160, objectFit: 'contain', filter: 'drop-shadow(0 6px 16px rgba(0,0,0,.35))' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 14 }}>
+              <Flag src={team?.teamFlag} w={60} h={40} />
+              <span style={{ fontFamily: FONT_HEAD, fontWeight: 700, fontSize: 124, lineHeight: 0.85, whiteSpace: 'nowrap', maxWidth: 600, overflow: 'hidden', textOverflow: 'ellipsis', textShadow: '0 6px 20px rgba(0,0,0,.3)' }}>{name}</span>
             </div>
           </motion.div>
-          <div style={{ position: 'absolute', right: 70, bottom: 86, zIndex: 3 }}>
-            <ContextPill round={round} match={match} total={matches?.length} pal={pal} on={on} size={24} />
-          </div>
 
-          {/* numbers, lower left */}
-          <div style={{ position: 'absolute', left: 90, bottom: 210, display: 'flex', gap: 50, zIndex: 3 }}>
-            {cells.map((c, i) => <Stat key={c.label} value={c.value} label={c.label} on={nums} delay={i * 0.08} />)}
-          </div>
-          {!manual && weapon && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: nums ? 1 : 0 }} transition={{ duration: 0.5, delay: 0.5 }} style={{ position: 'absolute', left: 90, bottom: 120, display: 'flex', alignItems: 'baseline', gap: 18, zIndex: 3 }}>
-              <span style={{ fontFamily: FONT_HEAD, fontWeight: 700, fontSize: 24, letterSpacing: '0.08em', color: 'rgba(255,255,255,.8)' }}>MOST USED WEAPON</span>
-              <span style={{ fontFamily: FONT_HEAD, fontWeight: 800, fontSize: 56, lineHeight: 1 }}>{weapon.toUpperCase()}</span>
-            </motion.div>
-          )}
+          {/* [■ ROUND DAY ■] MATCH n/N */}
+          <motion.div
+            initial={{ clipPath: 'inset(0 0 0 100%)' }}
+            animate={{ clipPath: on ? 'inset(0 0 0 0%)' : 'inset(0 0 0 100%)' }}
+            transition={{ duration: 0.5, ease: EASE, delay: 0.7 }}
+            style={{ position: 'absolute', right: 62, top: 928, display: 'flex', alignItems: 'stretch', fontFamily: FONT_HEAD, fontWeight: 700, fontSize: 46, lineHeight: 1, whiteSpace: 'nowrap', zIndex: 3 }}
+          >
+            <span style={{ background: INK, color: WHITE, padding: '10px 20px' }}>{ctxLeft}</span>
+            {ctxRight && <span style={{ color: WHITE, padding: '10px 0 10px 18px' }}>{ctxRight}</span>}
+          </motion.div>
         </div>
       )}
     </Stage>

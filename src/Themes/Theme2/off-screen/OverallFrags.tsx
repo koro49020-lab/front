@@ -4,6 +4,7 @@ import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -368,7 +369,7 @@ const PlayerCard: React.FC<{
 
           {/* player render */}
           <img
-            src={playerPhoto(player.picUrl) || DEFAULT_CHAR}
+            src={playerPhoto(player.picUrl) || characterForPlayer(player)}
             alt=""
             className="absolute inset-x-0 bottom-0 w-full h-[96%] object-cover object-top"
           />

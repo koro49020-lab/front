@@ -7,7 +7,7 @@
 <title>ScoreSync asset</title>
 <!--
   DisplayHud "Assets" browser link for OBS (front/src/dashboard/hudAssets.ts).
-  asset.html#u=<image or video url>&fit=contain|cover|native
+  asset.html#u=<image or video url>&fit=contain|cover|native[&h=..&s=..&l=..]
   Transparent page, the asset fills the browser source (1920x1080 in OBS).
   A video (Cloudinary video/upload) plays muted and looped, as stored: it was
   compressed in the browser before upload (src/dashboard/videoCompress.ts).
@@ -33,6 +33,19 @@
     el.className = 'm';
     var fit = p.get('fit');
     if (fit === 'cover' || fit === 'native') el.className += ' ' + fit;
+    // Optional colour adjustments of a tournament background (hudAssets.ts
+    // backgroundLink): h = hue -180..180 deg, s / l = saturation / lightness 0..200 %.
+    var adj = function (k, lo, hi) {
+      var v = p.get(k);
+      if (v === null || v === '') return null;
+      v = Number(v);
+      return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null;
+    };
+    var h = adj('h', -180, 180), s = adj('s', 0, 200), l = adj('l', 0, 200), f = [];
+    if (h !== null) f.push('hue-rotate(' + h + 'deg)');
+    if (s !== null) f.push('saturate(' + s + '%)');
+    if (l !== null) f.push('brightness(' + l + '%)');
+    if (f.length) el.style.filter = f.join(' ');
     if (video) { el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.preload = 'auto'; }
     else el.decoding = 'async';
     document.body.appendChild(el);

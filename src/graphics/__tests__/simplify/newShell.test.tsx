@@ -206,6 +206,9 @@ async function revealHp30(): Promise<() => HTMLElement> {
 test('new shell perf: a sim tick re-renders no Style, Motion or Test panel', async () => {
   if (!(await mountNewShell())) return;
   fireEvent.click(layerRow('Box'));
+  // The sim controls live in the Animate step's test bar (3-step shell, 2027-01-01).
+  await act(async () => { fireEvent.click(document.querySelector('[data-testid="step-rail"] [data-step="motion"]')!); });
+  await settle(300);
   const hp30 = await revealHp30();
   const got = await measure(() => { fireEvent.click(hp30()); });
   report.tick = got;
@@ -238,7 +241,8 @@ test('new shell smoke: Simple and Pro, every right-dock tab shows its panels', a
     await act(async () => { setUiMode(mode); });
     await settle(300);
     for (const tab of ['style', 'data', 'motion'] as const) {
-      const btn = screen.getByTestId(`right-tab-${tab}`);
+      // 3-step shell: the step picks the right-dock tab (style = Design).
+      const btn = document.querySelector(`[data-testid="step-rail"] [data-step="${tab === 'style' ? 'design' : tab}"]`)!;
       await act(async () => { fireEvent.click(btn); });
       await settle(300);
       const mounted = Array.from(slots.mounted).filter((id) => slots.meta[id]?.dock === 'right' && slots.meta[id]?.tab === tab);

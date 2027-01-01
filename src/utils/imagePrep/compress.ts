@@ -6,13 +6,14 @@
 // fetch a sized AVIF variant of the stored file (Themes/shared/cdnImage.ts).
 // GIFs (animated logos), SVGs and anything that is not a picture pass through.
 
-export type UploadKind = 'logo' | 'flag' | 'photo' | 'asset';
+export type UploadKind = 'logo' | 'flag' | 'photo' | 'group' | 'asset';
 
 /** Longest side stored per kind (overlay variants: logo 256/512, flag 128, photo 512/768). */
 export const UPLOAD_MAX_SIDE: Record<UploadKind, number> = {
   logo: 512,
   flag: 256,
   photo: 768,
+  group: 1080, // square team group roster photo (1080×1080)
   asset: 1920,
 };
 
@@ -21,6 +22,7 @@ export const UPLOAD_WEBP_QUALITY: Record<UploadKind, number> = {
   logo: 0.88,
   flag: 0.85,
   photo: 0.82,
+  group: 0.85,
   asset: 0.78,
 };
 

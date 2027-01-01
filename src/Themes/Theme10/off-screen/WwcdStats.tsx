@@ -12,9 +12,12 @@
 //   └──────┴[ NAME  ]┴[ NAME  ]┴[ NAME  ]┴[ NAME  ]┘
 // "DMG TAKEN" in the reference is not in the game feed any more, so the
 // fourth line is ASSISTS.
+// Opening: TWO steps — (1) the black box (same size + place as the front) wipes in on the slant,
+// (2) the solid front panel wipes in with the team + stats, photos rising
+// one after another. Photos are clipped to their own column.
 import React, { useMemo, useState } from 'react';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
-import { usePalette } from '../shell';
+import { usePalette, SlantLayer } from '../shell';
 import {
   Title, Photo, Stat, Stage, Slab, TeamMark, useAfter, useSteps, demoTeams, thousands, num,
   FONT, Squeeze, fit, TEXT_SHADOW, type RoundLike, type MatchLike,
@@ -43,8 +46,16 @@ const WwcdStats: React.FC<Props> = ({ tournament, round, match, matchData, match
   const playKey = `${run}-${team?.teamId ?? ''}`;
 
   const head = useAfter(80, playKey);
-  const s = useSteps(350, playKey);
+  // TWO steps (user 2027-01-01): 1 = the black box behind, 2 = the front panel
+  // with the team + players in it (photos rise in one after another).
+  const s3 = useSteps(350, playKey);
+  const back = s3[0];
+  const front = s3[1];
+  const s: [boolean, boolean, boolean] = [back, front, front];
   const colW = (PANEL.w - TEAM_W) / 4;
+  // player picture: fills its box, clipped at the column edge (never spills into the next column / off the panel)
+  const photoW = Math.round(colW * 0.64);
+  const photoTop = 16;
 
   return (
     <Stage pal={pal} onPreview={() => { if (!real) setDemo(true); setRun((r) => r + 1); }}>
@@ -52,8 +63,20 @@ const WwcdStats: React.FC<Props> = ({ tournament, round, match, matchData, match
         <Title white="WWCD TEAM" colour="STATS" pal={pal} round={round} match={match} total={matches?.length} on={head} />
       </div>
 
+      {/* step 1: the black box — exactly the front's size and place (user:
+          it must not stick out), so once the front is in it is fully covered */}
       {team && (
-        <Slab w={PANEL.w} h={PANEL.h} s={s} bg="rgba(6,8,16,.55)" style={{ left: PANEL.left, top: PANEL.top }}>
+        <div style={{ position: 'absolute', left: PANEL.left, top: PANEL.top, width: PANEL.w, height: PANEL.h }}>
+          <SlantLayer open={back} w={PANEL.w} h={PANEL.h} style={{ background: '#000' }} />
+        </div>
+      )}
+      {team && (
+        // step 2: the solid front with the team + players
+        <Slab
+          w={PANEL.w} h={PANEL.h} s={s} offset={0}
+          bg="linear-gradient(180deg, #14161e 0%, #07080c 100%)"
+          style={{ left: PANEL.left, top: PANEL.top }}
+        >
           {/* team block */}
           <div
             style={{
@@ -74,8 +97,11 @@ const WwcdStats: React.FC<Props> = ({ tournament, round, match, matchData, match
           {players.map((p, i) => {
             const left = TEAM_W + i * colW;
             return (
-              <div key={p._id ?? i} style={{ position: 'absolute', left, top: 0, width: colW, height: PANEL.h, borderLeft: '1px solid rgba(255,255,255,.08)' }}>
-                <Photo url={p.picUrl} on={s[2]} delay={120 + i * 110} style={{ position: 'absolute', right: -10, bottom: NAME_H, width: colW * 0.72, height: PANEL.h - NAME_H - 20 }} />
+              <div key={p._id ?? i} style={{ position: 'absolute', left, top: 0, width: colW, height: PANEL.h, borderLeft: '1px solid rgba(255,255,255,.08)', overflow: 'hidden' }}>
+                <Photo
+                  url={p.picUrl} on={front} delay={160 + i * 110}
+                  style={{ position: 'absolute', right: 8, top: photoTop, bottom: NAME_H, width: photoW }}
+                />
                 <div style={{ position: 'absolute', left: 22, top: 30, bottom: NAME_H + 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <Stat pal={pal} value={num(p.killNum)} label="ELIMS" />
                   <Stat pal={pal} value={thousands(p.damage)} label="DAMAGE" />

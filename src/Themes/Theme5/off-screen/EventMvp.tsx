@@ -3,6 +3,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: api import and all three own REST calls (rounds/:id/matches,
 // matches/:id/matchdata x N, tournaments/:id/rounds/:id/overall) removed.
 // PublicThemeRenderer already fetches all of this once and passes
@@ -337,7 +338,7 @@ secondaryValue: topPlayer?.numericDamage?.toFixed(2) || "0.00",
             className="absolute left-[-160px] top-[280px]"
             style={{ width: "1000px", height: "800px" }}>
             <img
-              src={playerPhoto(playerPhotos[String(topPlayers[0].uId || topPlayers[0]._id)] || topPlayers[0].picUrl, 'photoLarge') || "/def_char.png"}
+              src={playerPhoto(playerPhotos[String(topPlayers[0].uId || topPlayers[0]._id)] || topPlayers[0].picUrl, 'photoLarge') || characterForPlayer(topPlayers[0])}
               alt={topPlayers[0].playerName || "Player"}
               style={{ width: "850px", height: "800px"}} />
           </div>

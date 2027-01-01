@@ -5,6 +5,7 @@ import React, { useEffect, useId, useMemo, useRef, useState, createContext, useC
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* FOREST — Event MVP.
    Data preserved: MVP = top of computeFraggerScores(buildFraggerPool(matchDatas))
@@ -742,7 +743,7 @@ const MvpPhoto: React.FC<{ p: { playerName: string; picUrl?: string }; left: num
       }}
     >
       <img
-        src={playerPhoto(p.picUrl, 'photoLarge') || DEF_PLAYER}
+        src={playerPhoto(p.picUrl, 'photoLarge') || characterForPlayer(p)}
         alt={p.playerName}
         style={{
           width: '100%',
@@ -754,7 +755,7 @@ const MvpPhoto: React.FC<{ p: { playerName: string; picUrl?: string }; left: num
           transition: `filter ${S(650)}ms ease`,
         }}
         onError={(e) => {
-          (e.target as HTMLImageElement).src = DEF_PLAYER;
+          (e.target as HTMLImageElement).src = characterForPlayer(p);
         }}
       />
     </div>

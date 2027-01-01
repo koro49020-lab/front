@@ -4,6 +4,7 @@ import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/of
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 
 // Match Standings in the lightning style (LiveStats / Upper / BattleBar / map).
 // White label: every colour comes from the tournament's primary / secondary
@@ -933,10 +934,10 @@ const MatchDataComponent: React.FC<MatchDataProps> = ({ tournament, round, match
             >
               <img
                 data-fx="photo"
-                src={playerPhoto(player.picUrl) || '/def_char.avif'}
+                src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                 onError={(e) => {
                   const img = e.currentTarget;
-                  if (!img.src.endsWith('/def_char.avif')) img.src = '/def_char.avif';
+                  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
                 }}
                 alt={player.playerName}
                 className="w-full h-full object-cover object-top"

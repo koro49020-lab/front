@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: SocketManager import removed, along with the local matchData
 // mirror state and the one-shot socket listener that used to grab a first
 // live update and disconnect. PublicThemeRenderer owns the single socket
@@ -286,7 +287,7 @@ const MatchFragrs: React.FC<MatchFragrsProps> = ({ tournament, round, match, mat
                     {/* Player Avatar */}
                     <div className="w-[300px] h-[300px] ml-[0px] absolute z-0">
                       <img
-                        src={playerPhoto(player.picUrl) || '/def_char2.avif'}
+                        src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                         alt={player.playerName}
                         className="w-full h-full "
                       />

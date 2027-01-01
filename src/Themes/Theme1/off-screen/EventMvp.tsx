@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: api import and the REST fallback fetch removed. PublicThemeRenderer
 // always supplies overallData as a prop for this view now.
 
@@ -127,7 +128,7 @@ const EventMvp: React.FC<EventMvpProps> = ({ tournament, round, overallData, mat
       {/* MVP Player Image in Center */}
       <div className="flex justify-center items-center relative top-[150px]">
         <img
-          src={playerPhoto(mvp.picUrl, 'photoLarge') || '/def_char.png'}
+          src={playerPhoto(mvp.picUrl, 'photoLarge') || characterForPlayer(mvp)}
           alt={mvp.playerName}
           className="h-[900px] object-contain"
         />

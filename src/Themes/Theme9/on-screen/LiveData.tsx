@@ -23,6 +23,7 @@ import RecalledOverlay from '../../shared/components/RecalledOverlay';
 import { brand, EASE_STEP, DUR_REORDER } from '../shell';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 // NOTE: SocketManager import removed — PublicThemeRenderer owns the single
 // socket connection and passes fresh matchData / overallData down as props.
@@ -1058,11 +1059,11 @@ const ForestHero = ({ team, apiEnabled, baseHealthBar }: { team: any; apiEnabled
             }}
           >
             <img
-              src={playerPhoto(player.picUrl) || '/def_char.avif'}
+              src={playerPhoto(player.picUrl) || characterForPlayer(player)}
               alt={player.playerName}
               decoding="async"
               onError={(e) => {
-                (e.target as HTMLImageElement).src = '/def_char.avif';
+                (e.target as HTMLImageElement).src = characterForPlayer(player);
               }}
               style={{
                 width: '100%',

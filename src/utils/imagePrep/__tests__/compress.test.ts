@@ -28,7 +28,7 @@ describe('compress', () => {
   afterEach(() => setUA(realUA));
 
   test('sizes per kind', () => {
-    expect(UPLOAD_MAX_SIDE).toEqual({ logo: 512, flag: 256, photo: 768, asset: 1920 });
+    expect(UPLOAD_MAX_SIDE).toEqual({ logo: 512, flag: 256, photo: 768, group: 1080, asset: 1920 });
     expect(fitScale(1024, 512, 512)).toBe(0.5);
     expect(fitScale(100, 100, 512)).toBe(1);
     expect(fitScale(3840, 2160, { w: 1920, h: 1080 })).toBe(0.5);

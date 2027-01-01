@@ -127,3 +127,39 @@ test('crop fields cut the sides off; the rest stays put on screen and W/H follow
   fireEvent.click(screen.getByText('Save'));
   expect(onSave.mock.calls[0][0].picks[0].layout).toEqual({ x: 200, y: 0, s: 1, crop: { l: 200, t: 0, r: 0, b: 80 } });
 });
+
+test('preview match: only the canvas iframe changes; the saved draft does not carry it', () => {
+  localStorage.clear();
+  const previewUrl = jest.fn((_p: string, _t: string | null, m?: string | null) => `http://x/preview/${m || 'live'}`);
+  const onSave = jest.fn();
+  render(
+    <InfoSceneEditor
+      groups={groups}
+      themes={['Theme1']}
+      initial={{ picks: [{ pick: 'overall:OverAllData', theme: null }, { pick: 'awards:Awards', theme: null }], shuffle: false, intervalSec: 30 }}
+      initialScene={{ background: null, layouts: {} }}
+      background={null}
+      active={false}
+      saving={false}
+      error={null}
+      tournamentId=""
+      previewUrl={previewUrl}
+      previewMatches={[{ id: 'm1', label: 'Match 1' }, { id: 'm2', label: 'Match 2' }]}
+      liveMatchId="m2"
+      roundKey="t_r"
+      loopStored
+      onSave={onSave}
+      onStop={() => {}}
+      onClose={() => {}}
+    />,
+  );
+  expect(screen.getByText(/Your saved loop/)).toBeTruthy();
+  expect((document.querySelector('iframe') as HTMLIFrameElement).src).toBe('http://x/preview/live');
+  fireEvent.change(screen.getByDisplayValue('Live match (Match 2)'), { target: { value: 'm1' } });
+  expect((document.querySelector('iframe') as HTMLIFrameElement).src).toBe('http://x/preview/m1');
+  expect(screen.getByText(/Preview only/)).toBeTruthy();
+  expect(localStorage.getItem('hudInfoPreviewMatch:t_r')).toBe('m1');
+  fireEvent.click(screen.getByText('Save & start rotation'));
+  const [draft] = onSave.mock.calls[0];
+  expect(Object.keys(draft).sort()).toEqual(['intervalSec', 'picks', 'shuffle']);
+});

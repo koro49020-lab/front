@@ -10,6 +10,9 @@
 // Saving sends the scene, then the pick / rotation (DisplayHud.saveScene):
 // two small JSON posts.
 // Only the one preview iframe loads overlay data, and only while this is open.
+// "Preview match" picks which match of the round that iframe shows, so an
+// overlay can be placed with real numbers in it. It is a fixed-match preview
+// link only: the live match and what the Auto-result link shows stay as they are.
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -64,7 +67,16 @@ const CSS = `
 
 const InfoSceneEditor = memo(({
   groups, themes, initial, initialScene, background, active, saving, error, tournamentId, tournamentName, previewUrl, controllerUrl, onSave, onStop, onClose,
+  previewMatches = [], liveMatchId = null, roundKey = '', loopStored = false,
 }: {
+  /** The round's matches, for the canvas preview only. */
+  previewMatches?: { id: string; label: string }[];
+  /** The live match (what "Live match" previews). */
+  liveMatchId?: string | null;
+  /** Remembers the preview match per round in this browser. */
+  roundKey?: string;
+  /** A saved loop exists but is not playing now. */
+  loopStored?: boolean;
   /** What the link shows behind the overlays: the tournament's background (set in the tournament form). */
   background: InfoBackground | null;
   groups: InfoOptionGroup[];
@@ -80,7 +92,7 @@ const InfoSceneEditor = memo(({
   /** Its name: the link shows THIS tournament's background. */
   tournamentName?: string;
   /** The live overlay link of one pick, for the preview iframe (null = none available). */
-  previewUrl: (pick: string, theme: string | null) => string | null;
+  previewUrl: (pick: string, theme: string | null, matchId?: string | null) => string | null;
   /** The Info link with the result controller under it (browser tab only, never OBS). */
   controllerUrl?: string | null;
   onSave: (draft: SceneDraft, scene: InfoScene) => void;
@@ -265,7 +277,18 @@ const InfoSceneEditor = memo(({
     setLayout({ ...layout, x: layout.x + v[0], y: layout.y + v[1] });
   };
 
-  const preview = cur ? previewUrl(cur.pick, cur.theme) : null;
+  // Preview match ('' = the live match). Remembered per round in this browser;
+  // a match no longer in the round falls back to the live one.
+  const pmKey = roundKey ? `hudInfoPreviewMatch:${roundKey}` : '';
+  const [previewMatch, setPreviewMatchRaw] = useState<string>(() => {
+    try { return (pmKey && localStorage.getItem(pmKey)) || ''; } catch { return ''; }
+  });
+  const pinned = previewMatch && previewMatches.some(m => m.id === previewMatch) ? previewMatch : '';
+  const setPreviewMatch = (v: string) => {
+    setPreviewMatchRaw(v);
+    try { if (pmKey) { if (v) localStorage.setItem(pmKey, v); else localStorage.removeItem(pmKey); } } catch {}
+  };
+  const preview = cur ? previewUrl(cur.pick, cur.theme, pinned || null) : null;
 
   const save = () => {
     // A single overlay keeps its placement under its view (scene.layouts),
@@ -294,6 +317,11 @@ const InfoSceneEditor = memo(({
           {/* ── Sequence ── */}
           <div className="ise-col">
             <span className="ise-h">Sequence{rotation && shuffle ? ' (shuffled each loop)' : ''}</span>
+            {loopStored && (
+              <div className="ise-note" style={{ color: '#FBBF24' }}>
+                Your saved loop (kept until you save a different one). It is not playing now: Save to start it again.
+              </div>
+            )}
             <select
               className="hd-info-select"
               value=""
@@ -366,7 +394,25 @@ const InfoSceneEditor = memo(({
 
           {/* ── Canvas ── */}
           <div className="ise-col">
-            <span className="ise-h">Canvas 1920 × 1080 {cur ? `· ${labels.get(cur.pick) || cur.pick}` : ''}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="ise-h" style={{ flex: 1 }}>Canvas 1920 × 1080 {cur ? `· ${labels.get(cur.pick) || cur.pick}` : ''}</span>
+              <label
+                className="ise-note"
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                title="Which match's data the canvas preview shows, only to place the overlays. It does not change the live match or what the Auto-result link shows."
+              >
+                Preview match
+                <select className="hd-info-select" value={pinned} onChange={e => setPreviewMatch(e.target.value)}>
+                  <option value="">Live match{liveMatchId ? ` (${previewMatches.find(m => m.id === liveMatchId)?.label || 'selected'})` : ''}</option>
+                  {previewMatches.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </select>
+              </label>
+            </div>
+            {pinned && (
+              <div className="ise-note" style={{ color: '#FBBF24' }}>
+                Preview only: the canvas shows {previewMatches.find(m => m.id === pinned)?.label}. The live match and the Auto-result link are not changed.
+              </div>
+            )}
             <div
               ref={wrapRef}
               className="ise-stage-wrap"

@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -138,7 +139,7 @@ const MatchDataComponent: React.FC<MatchDataProps> = ({ tournament, round, match
               {topTeam?.players.map((player, idx) => (
                 <img
                   key={idx}
-                  src={playerPhoto(player.picUrl) || "/def_char.avif"}
+                  src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                   alt={player.playerName}
                   className="w-[200px] h-[200px] object-cover top-[65px] relative ml-[-60px]"
                 />

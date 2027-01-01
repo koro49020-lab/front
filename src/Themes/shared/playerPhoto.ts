@@ -59,7 +59,7 @@ export type PhotoSize = 'photo' | 'photoLarge';
 /**
  * `picUrl` (or one of that player's poses) as the sized AVIF CDN variant,
  * through the local relay on overlay routes (see cdnImage.ts). Empty stays
- * empty, so `playerPhoto(x) || '/def_char.png'` keeps working.
+ * empty, so `playerPhoto(x) || characterForPlayer(x)` keeps working.
  */
 export function playerPhoto<T extends string | null | undefined>(picUrl: T, size: PhotoSize = 'photo'): T | string {
   if (!picUrl || typeof picUrl !== 'string') return picUrl;

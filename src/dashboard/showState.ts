@@ -44,6 +44,15 @@ export function useShowState(): ShowStateMsg {
   return useSyncExternalStore(subscribeShowState, getShowState, getShowState);
 }
 
+/**
+ * Auto-result link only (overlayInfo.ts): how far its rotation got since the
+ * current result started. The desktop Show Flow switches to the next match
+ * once `done` (relay server.cjs infoLoop). The cloud socket ignores it.
+ */
+export function sendInfoLoop(loop: { resultStartAt: number; total: number; intervalSec: number; done: boolean }): void {
+  SocketManager.getInstance().connect().emit('infoLoop', loop);
+}
+
 /** Sends the controller's pick to the relay, which pushes it to every Info source (null = clear). */
 export function sendInfoCtl(ctl: { anchor: number; paused: boolean; slot: number } | null): void {
   SocketManager.getInstance().connect().emit('setInfoCtl', ctl);

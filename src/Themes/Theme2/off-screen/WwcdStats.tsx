@@ -5,6 +5,7 @@ import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 // NOTE: no own socket – PublicThemeRenderer owns the single connection,
 // listens to 'bulkUpdate' and passes fresh `matchData` down as a prop.
 
@@ -51,7 +52,7 @@ const DEFAULT_CHAR = '/def_char.avif';
 /** Swap a broken / empty player pic for the default render (once). */
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 const withAlpha = (color: string, alpha: number) => {
@@ -365,7 +366,7 @@ const WwcdStats: React.FC<WwcdSummaryProps> = ({ tournament, round, match, match
                     0{i + 1}
                   </div>
                   <img
-                    src={playerPhoto(p.picUrl)?.trim() || DEFAULT_CHAR}
+                    src={playerPhoto(p.picUrl)?.trim() || characterForPlayer(p)}
                     onError={onPicError}
                     alt=""
                     className="absolute inset-x-0 bottom-0 w-full h-full object-contain object-bottom"

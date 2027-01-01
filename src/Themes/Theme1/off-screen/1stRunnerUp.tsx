@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { pickStandingTeam } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: api import and the REST fallback fetch removed. PublicThemeRenderer
 // always supplies overallData as a prop for this view now.
 
@@ -180,7 +181,7 @@ background: `linear-gradient(135deg, ${tournament.primaryColor || '#000'}, ${tou
       <img
         src={
           playerPhoto(p.picUrl, 'photoLarge') ||
-          '/def_char.avif'
+          characterForPlayer(p)
         }
         alt={p.playerName}
         className="w-full h-full object-cover m-0 p-0"

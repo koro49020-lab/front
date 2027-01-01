@@ -19,6 +19,7 @@ import {
 import TeamRecallOverlay from '../../shared/components/TeamRecallOverlay';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: SocketManager import removed, along with the localMatchData mirror
 // state, six manual socket event handlers, and the overallData socket
 // listener. PublicThemeRenderer owns the single socket connection, listens
@@ -246,13 +247,13 @@ const LiveStats: React.FC<LiveStatsProps> = ({ tournament, round, match, matchDa
       <img
         src={
           playerPhoto(player.picUrl) ||
-        "/def_char.png"
+        characterForPlayer(player)
         }
         alt={player.playerName}
         className="w-full h-full"
         onError={(e) => {
           const target = e.target as HTMLImageElement;
-          target.src = '/def_char.png';
+          target.src = characterForPlayer(player);
         }}
       />
     </div>

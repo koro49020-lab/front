@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -156,7 +157,7 @@ className='text-[167px] ml-[90px] font-[AGENCYB]  text-white absolute flex'>
           </defs>
         </svg>
         {topTeam?.players.map((player, index) => (
-          <img key={player._id} src={playerPhoto(player.picUrl) || "/def_char.avif"} className="absolute " style={{left: `${index * 182.75}px`, top: '6px', width: '322.75px', height: '322px'}} />
+          <img key={player._id} src={playerPhoto(player.picUrl) || characterForPlayer(player)} className="absolute " style={{left: `${index * 182.75}px`, top: '6px', width: '322.75px', height: '322px'}} />
         ))}
         <div>{isWinningPlacement(topTeam?.placePoints, (topTeam?.players?.[0] as any)?.rank) && (
   <img

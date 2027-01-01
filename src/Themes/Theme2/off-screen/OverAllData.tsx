@@ -5,6 +5,7 @@ import { buildOverallStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -86,7 +87,7 @@ const DEFAULT_CHAR = '/def_char.avif';
 
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 /** Hex (#rgb / #rrggbb) -> rgba(). Falls back to the raw colour if it isn't hex. */
@@ -411,7 +412,7 @@ const OverAllDataComponent: React.FC<OverAllDataProps> = ({
 
                           {/* face-framed photo: fills the card, anchored to the head */}
                           <img
-                            src={playerPhoto(p.picUrl)?.trim() || DEFAULT_CHAR}
+                            src={playerPhoto(p.picUrl)?.trim() || characterForPlayer(p)}
                             onError={onPicError}
                             alt=""
                             className="absolute inset-0 w-full h-full object-cover"

@@ -5,6 +5,7 @@ import { useRecallEvents, useRecallsUsed, useRecallBanner, RecallEvent } from '.
 import RecalledOverlay from '../../shared/components/RecalledOverlay';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: Player / Team / MatchData come from useSortedTeams — not redeclared.
 // NOTE: no socket here — PublicThemeRenderer owns the single connection,
 // merges 'bulkUpdate' and passes fresh `matchData` down as a prop.
@@ -1192,14 +1193,14 @@ const LiveData: React.FC<LiveStatsProps> = ({
             style={{ left: `${-5 + index * 80}px`, zIndex: 1 }}
           >
             <img
-              src={playerPhoto(player.picUrl) || '/def_char.avif'}
+              src={playerPhoto(player.picUrl) || characterForPlayer(player)}
               alt={player.playerName}
               className="object-cover object-top w-full h-full fx-litup"
               data-fx-sync="main"
               decoding="async"
               style={{ filter: 'drop-shadow(0 8px 14px rgba(0,0,0,.5))' }}
               onError={(e) => {
-                (e.target as HTMLImageElement).src = '/def_char.avif';
+                (e.target as HTMLImageElement).src = characterForPlayer(player);
               }}
             />
           </div>

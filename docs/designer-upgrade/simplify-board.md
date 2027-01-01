@@ -133,6 +133,14 @@ Each file has exactly one writer. Add new files here as they are created.
 
 Dated one-liners for when a file is finished or handed over, and for anything the next agent must know.
 
+- 2027-01-01 (user ask, done inline without agents): the StepRail is now **3 steps, Design → Link data → Animate**, and the new shell is the **default** (`readNewShellFlag()`: nothing stored = on, except under jest; '0' = classic). Template folds into Design, Publish is the top-bar button plus "Preview & publish →" after the last step.
+  - Each step shows only its own panels. The right dock's tab row is gone, and the step picks the tab.
+  - The left dock by step: Design = Add | Layers; Link data = Live data (left panels for step 'data') | Layers; Animate = Layers only.
+  - The tool palette shows only in Design.
+  - The Test bar is compact in Design.
+  - Files: `StepRail.tsx` (`railOf`, `RAIL`), `ContextDock` `step`, `AddDock` `step`, `CanvasArea` `hidePalette`, `ShellTestBar` `compact`, `NewBottomDock` step, `uiMode.ts` `NEW_SHELL_DEFAULT`, and `DesignerEditor` `enterStep` / `finishSteps`.
+  - The `DesignerStep` type keeps all 5 ids; `template` / `publish` fold through `railOf`.
+  - Tests updated: shell `newShell*.test.tsx`, HAWK `simplify/newShell.test.tsx` (it navigates by step now). `src/graphics` 680 / 1 (views, known).
 - 2026-12-24: board created; plan in `simplify-plan.md`. W0 is next: JARVIS + HAWK.
 - 2026-12-24 HAWK: baseline tests recorded (598 passed / 1 failed; 44/45 suites). The one failure is pre-existing and not in the known list: `views.test.tsx` › "every DisplayHud view has a template made of editable layers" (`AirdropInfo` has no template). Treat it as known for this program. Editor snapshot saved to the scratchpad (`w0-editor-before/`). JARVIS may start editing.
 - 2026-12-24 HAWK: W0 baselines done.

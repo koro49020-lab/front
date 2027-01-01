@@ -4,6 +4,7 @@ import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { cdnImg } from '../../shared/cdnImage';
 import { playerPhoto } from '../../shared/playerPhoto';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 // NOTE: no own fetch — PublicThemeRenderer does the shared fetch and passes
 // `matchData` down as a prop for the 'TeamH2H' view.
 
@@ -122,7 +123,7 @@ const electric = (primary: string, speed: number, vertical = false): React.CSSPr
 
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 /** Animated count-up for the stat numbers. */
@@ -316,7 +317,7 @@ const TeamPanel: React.FC<{
                 transition={{ delay: base + 0.1 + i * 0.08, duration: 0.5, ease: [0.2, 0.9, 0.25, 1] }}
               >
                 <img
-                  src={playerPhoto(p.picUrl) || DEFAULT_CHAR}
+                  src={playerPhoto(p.picUrl) || characterForPlayer(p)}
                   onError={onPicError}
                   alt=""
                   className="absolute inset-0 w-full h-full object-cover"

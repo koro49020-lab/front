@@ -5,6 +5,7 @@ import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 // NOTE: no socket here — PublicThemeRenderer owns the single connection,
 // listens to 'bulkUpdate' and passes freshly-merged `matchData` down.
 // Player / Team / MatchData come from the shared hook module.
@@ -98,7 +99,7 @@ const electric = (primary: string, speed: number): React.CSSProperties => ({
 
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 /** Count-up for numbers once the card has opened. */
@@ -193,7 +194,7 @@ const FraggerCard: React.FC<{
             </g>
           </svg>
           <img
-            src={playerPhoto(player.picUrl) || DEFAULT_CHAR}
+            src={playerPhoto(player.picUrl) || characterForPlayer(player)}
             onError={onPicError}
             alt={player.playerName}
             className="absolute inset-0 w-full h-full object-cover"

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { buildOverallStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -150,7 +151,7 @@ const electric = (primary: string, speed: number): React.CSSProperties => ({
 
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 const STORM = [
@@ -334,7 +335,7 @@ const HighlightPoints: React.FC<OverAllDataProps> = ({
                     transition={{ delay: 0.3 + i * 0.1, duration: 0.5, ease: [0.2, 0.9, 0.25, 1] }}
                   >
                     <img
-                      src={playerPhoto(p.picUrl) || DEFAULT_CHAR}
+                      src={playerPhoto(p.picUrl) || characterForPlayer(p)}
                       onError={onPicError}
                       alt=""
                       className="absolute inset-0 w-full h-full object-cover"

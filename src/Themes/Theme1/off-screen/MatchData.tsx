@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -139,7 +140,7 @@ const rightTeams = pageTeams.slice(pageMid);
               }}
             >
               <img
-                src={playerPhoto(player.picUrl) || '/def_char.avif'}
+                src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                 alt={player.playerName}
                 className="w-full h-full object-cover rounded"
               />

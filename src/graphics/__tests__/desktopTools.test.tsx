@@ -65,10 +65,13 @@ describe('local game data', () => {
     // Waiting: the boundary sits on the last circle.
     const waiting = buildLocal({ globalInfo: { CircleArray: [{ X: 409600, Y: 409600, Size: 409600 }, { X: 204800, Y: 409600, Size: 204800 }] }, circle: { CircleIndex: 2, CircleStatus: 0, Counter: 30, MaxTime: 120 } });
     expect(waiting.zone).toMatchObject({ status: 'wait', moving: false, r: 0.5, statusLabel: 'Zone holds', hasNext: true, nextR: 0.25 });
-    // Phase 1: one circle, closing in from the whole map.
     const first = buildLocal({ globalInfo: { CircleArray: [{ X: 409600, Y: 409600, Size: 204800 }] }, circle: { CircleIndex: 1, CircleStatus: 0, Counter: 0, MaxTime: 120 } });
-    expect(first.zone.r).toBeGreaterThan(Math.SQRT1_2);
-    expect(first.zone).toMatchObject({ hasNext: true, nextR: 0.25 });
+    // Phase 1: the first zone at once, no closing.
+    expect(first.zone.r).toBeCloseTo(0.25);
+    expect(first.zone).toMatchObject({ hasNext: false, nextR: 0.25 });
+    const firstMoving = buildLocal({ globalInfo: { CircleArray: [{ X: 409600, Y: 409600, Size: 204800 }] }, circle: { CircleIndex: 1, CircleStatus: 2, Counter: 60, MaxTime: 120 } });
+    expect(firstMoving.zone.r).toBeCloseTo(0.25);
+    expect(firstMoving.zone.hasNext).toBe(false);
     // The new index lands before its circle: hold on the last circle.
     const lag = buildLocal({ globalInfo: { CircleArray: [{ X: 409600, Y: 409600, Size: 409600 }] }, circle: { CircleIndex: 2, CircleStatus: 0, Counter: 0, MaxTime: 120 } });
     expect(lag.zone).toMatchObject({ r: 0.5, hasNext: false });

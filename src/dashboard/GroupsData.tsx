@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaLink, FaUserEdit, FaFileCsv, FaMagic, FaCopy, FaCamera } from "react-icons/fa";
+import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaLink, FaUserEdit, FaFileCsv, FaMagic, FaCopy, FaCamera, FaExclamationTriangle } from "react-icons/fa";
 import { parseSlotList, looksLikeCsv, teamMatchScore, pickAutoMatch, fallbackQuery } from "./slotListParser";
+import { checkBulkAdd, needsReview, type CheckIssue } from "./bulkAddCheck";
 import { useParams } from "react-router-dom";
 import Papa from "papaparse";
 import api from "../login/api.tsx";
@@ -1017,6 +1018,16 @@ const STYLES = `
 
 /* ── Summary ── */
 
+.gx-bulk-check {
+  margin-top: 14px; padding: 12px 14px; border: 1px solid #FACC15; background: rgba(250, 204, 21, 0.06);
+}
+.gx-bulk-check-hdr { display: flex; align-items: center; gap: 8px; color: #FACC15; font-size: 13px; font-weight: 700; }
+.gx-bulk-check-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.gx-bulk-check-list li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; font-size: 12px; color: var(--gx-text); border-top: 1px solid var(--gx-border, #24262B); }
+.gx-bulk-check-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex: none; background: #FACC15; }
+.gx-bulk-check-list li.lvl-error .gx-bulk-check-dot { background: var(--gx-red, #EF4444); }
+.gx-bulk-check-list li.lvl-info { color: var(--gx-text-dim); }
+.gx-bulk-check-list li.lvl-info .gx-bulk-check-dot { background: var(--gx-text-dim, #888); }
 .gx-bulk-summary {
   position: relative;
 
@@ -1406,7 +1417,9 @@ const BulkAddModal: React.FC<{
   onGroupNameDetected?: (name: string) => void;
   /** Teams whose flag the paste just saved: team id → new flag URL. */
   onFlagsSet?: (flags: Record<string, string>) => void;
-}> = ({ onClose, onApply, alreadySelectedIds, onTeamsCreated, addOnly, groupLabel, onGroupNameDetected, onFlagsSet }) => {
+  /** Teams already picked for this group → their slot (for the final check). */
+  groupSlots?: Map<string, number | null>;
+}> = ({ onClose, onApply, alreadySelectedIds, onTeamsCreated, addOnly, groupLabel, onGroupNameDetected, onFlagsSet, groupSlots }) => {
   const [csvText, setCsvText] = useState('');
   // Smart convert: the raw paste it replaced (for Undo), what it said, and
   // which rows had no tag (their made-up tag is ignored when matching).
@@ -1828,6 +1841,43 @@ const BulkAddModal: React.FC<{
     onClose();
   }, [response, markedByRow, parsed, onApply, onClose, applyFlags, settingFlags]);
 
+  // ── Final check: runs on Add, lists anything that looks wrong first ──
+  const [check, setCheck] = useState<{ issues: CheckIssue[]; next: 'apply' | 'create' } | null>(null);
+  const runCheck = useCallback((next: 'apply' | 'create') => {
+    if (!response) return;
+    const issues = checkBulkAdd({
+      rows: response.results.map((r, i) => ({
+        teamName: r.teamName,
+        teamTag: r.teamTag,
+        slot: parsed[i]?.slot ?? null,
+        rowNum: parsed[i]?.rowNum ?? i + 1,
+        tagGuessed: guessedKeys.has(`${r.teamName}|${r.teamTag}`),
+        matches: r.matches,
+        marked: markedByRow[i] || null,
+        score: markedByRow[i] ? scores[`${i}:${markedByRow[i]}`] : undefined,
+      })),
+      mode: next === 'create' ? 'create' : 'add',
+      addOnly,
+      groupSlots,
+      parserWarnings: warnings,
+    });
+    if (needsReview(issues)) { setCheck({ issues, next }); return; }
+    if (next === 'create') void handleCreateMissing(); else void handleApply();
+  }, [response, parsed, guessedKeys, markedByRow, scores, addOnly, groupSlots, warnings, handleCreateMissing, handleApply]);
+  const addAnyway = useCallback(() => {
+    const next = check?.next;
+    setCheck(null);
+    if (next === 'create') void handleCreateMissing(); else if (next) void handleApply();
+  }, [check, handleCreateMissing, handleApply]);
+  const showCheckRow = useCallback((i: number) => {
+    if (!response) return;
+    setCheck(null);
+    setRowView('all');
+    setRowFilter(response.results[i]?.teamName || '');
+  }, [response]);
+  // Any change to the ticks makes the old report stale.
+  useEffect(() => { setCheck(null); }, [markedByRow, response]);
+
   const flagCount = useMemo(
     () => Object.entries(markedByRow).filter(([i, id]) => id && parsed[Number(i)]?.flag).length,
     [markedByRow, parsed]
@@ -2085,6 +2135,29 @@ const BulkAddModal: React.FC<{
                   {createErrors.map((e, i) => <div key={i}>{e}</div>)}
                 </div>
               )}
+              {check && !applied && (
+                <div className="gx-bulk-check" role="alert" data-testid="bulk-check">
+                  <div className="gx-bulk-check-hdr">
+                    <FaExclamationTriangle size={12} />
+                    Checker found {check.issues.filter(x => x.level !== 'info').length} thing{check.issues.filter(x => x.level !== 'info').length === 1 ? '' : 's'} to look at before adding
+                  </div>
+                  <ul className="gx-bulk-check-list">
+                    {check.issues.map((x, k) => (
+                      <li key={k} className={`lvl-${x.level}`}>
+                        <span className="gx-bulk-check-dot" />
+                        <span style={{ flex: 1 }}>{x.text}</span>
+                        {x.row != null && <button type="button" className="gx-bulk-find" onClick={() => showCheckRow(x.row!)}>Show</button>}
+                      </li>
+                    ))}
+                  </ul>
+                  <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+                    <button className="gx-btn-ghost" onClick={() => setCheck(null)}>Go back and fix</button>
+                    <button className="gx-btn-primary" disabled={creating || settingFlags} onClick={addAnyway}>
+                      {check.next === 'create' ? 'Create & add anyway' : 'Add anyway'}
+                    </button>
+                  </div>
+                </div>
+              )}
               {applied ? (
               <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
                 <button className="gx-btn-primary" onClick={onClose}>Close</button>
@@ -2093,11 +2166,11 @@ const BulkAddModal: React.FC<{
               <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
                 <button className="gx-btn-ghost" onClick={onClose}>Cancel</button>
                 {missingRows.length > 0 && (
-                  <button className="gx-btn-primary" disabled={creating || settingFlags} onClick={handleCreateMissing}>
+                  <button className="gx-btn-primary" disabled={creating || settingFlags || !!check} onClick={() => runCheck('create')}>
                     {creating ? <><FaSpinner size={11} className="gx-spin" /> Creating…</> : <><FaPlus size={11} /> Create {missingRows.length} missing &amp; add{markedCount ? ` (+${markedCount} marked)` : ''}</>}
                   </button>
                 )}
-                <button className="gx-btn-primary" disabled={markedCount === 0 || settingFlags} onClick={handleApply}>
+                <button className="gx-btn-primary" disabled={markedCount === 0 || settingFlags || !!check} onClick={() => runCheck('apply')}>
                   {addOnly
                     ? `Add ${markedCount - keptCount} new team${markedCount - keptCount === 1 ? '' : 's'}${keptCount ? ` · ${keptCount} already in group` : ''}`
                     : `Add ${markedCount} marked team${markedCount === 1 ? '' : 's'}`}
@@ -2478,6 +2551,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
   }, [selectedTeams]);
 
   const alreadySelectedIds = useMemo(() => new Set(selectedTeams.map(t => t.teamId)), [selectedTeams]);
+  const groupSlotMap = useMemo(() => new Map(selectedTeams.map(t => [t.teamId, t.slot ?? null] as [string, number | null])), [selectedTeams]);
 
   if (!showForm) return null;
 
@@ -2778,6 +2852,7 @@ const Group = React.forwardRef<GroupRef, GroupProps>(({ onSelectionChange }, ref
           onClose={() => setShowBulkModal(false)}
           onApply={marked => handleBulkApply(marked, showBulkModal === 'update')}
           alreadySelectedIds={alreadySelectedIds}
+          groupSlots={groupSlotMap}
           onTeamsCreated={() => removeCache(teamsListCacheKey(), 'session')}
           addOnly={showBulkModal === 'update'}
           groupLabel={groupName}

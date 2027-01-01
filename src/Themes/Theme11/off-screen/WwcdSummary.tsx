@@ -5,6 +5,7 @@ import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/of
 import { motion } from 'framer-motion';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: SocketManager import removed — PublicThemeRenderer owns the single
 // socket connection and passes freshly-merged `matchData` down as a prop.
 // teamsWithTotals below is derived directly from that prop now.
@@ -134,7 +135,7 @@ const WwcdSummary: React.FC<WwcdSummaryProps> = ({ tournament, round, match, mat
                   {team.players.slice(0, 4).map((player) => (
                     <div key={player._id} className="flex h-full w-[10000px]  relative">
                       <img
-                        src={playerPhoto(player.picUrl) || "/def_char.png"}
+                        src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                         alt={player.playerName}
                         className="object-cover h-[510px] absolute top-[180px] scale-150"
                       />

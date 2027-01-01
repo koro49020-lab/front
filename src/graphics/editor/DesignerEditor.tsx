@@ -101,7 +101,7 @@ import { DesignerProvider, createDesignerStore, type DesignerActions, type Desig
 import { setNewShellFlag, useNewShell, useUiMode } from './shell/uiMode.ts';
 // W1 new shell (only rendered when ss.designer.newShell is on)
 import { NewTopBar } from './shell/NewTopBar.tsx';
-import { StepRail } from './shell/StepRail.tsx';
+import { StepRail, railOf } from './shell/StepRail.tsx';
 import { AddDock } from './shell/AddDock.tsx';
 import { ContextDock } from './shell/ContextDock.tsx';
 import { NewBottomDock, ShellTestBar } from './shell/NewBottomDock.tsx';
@@ -1037,6 +1037,8 @@ function DesignerEditor({ id }: { id: string }) {
   const editCssLayer = useCallback(() => openCssImport('layer'), [openCssImport]);
   const editCodeLayer = useCallback(() => openCssImport('code'), [openCssImport]);
   // Stable actions: one object for the editor's lifetime, calling the latest handlers.
+  // Set after the early returns below (goToRailStep's enterStep); actions call it later.
+  const enterStepRef = useRef<(step: DesignerStep) => void>(() => {});
   const actionImpl = {
     setMode, setDefaults, setPreviewMatchId, openCssImport, setDistort, setBanner,
     // New shell: Motion = the right dock's Motion tab; keyframes = the Pro timeline (switches to Pro).
@@ -1053,11 +1055,7 @@ function DesignerEditor({ id }: { id: string }) {
     },
     adjustImage: startAdjust, renameLayout: rename,
     openTab: (tab: DesignerTab) => {
-      if (newShell) {
-        setCtxTab(tab); setRightTab('inspect'); setPanelsHidden(false);
-        setActiveStep(tab === 'style' ? 'design' : tab);
-        return;
-      }
+      if (newShell) { enterStepRef.current(tab === 'style' ? 'design' : tab); return; }
       if (tab === 'style') setRightTab('inspect');
       else if (tab === 'data') { setLeftTab('dataPanel'); setPanelsHidden(false); }
       else openAnimate();
@@ -1246,18 +1244,32 @@ function DesignerEditor({ id }: { id: string }) {
     kind: selected.length === 0 ? 'none' : selected.length === 1 ? 'single' : 'multi',
     types: new Set(selected.map((sid) => locate(st.doc.elements, sid)?.el.type).filter(Boolean) as string[]),
   };
-  // New shell: a StepRail click jumps to where that step is done (never a wizard).
-  const goToRailStep = (step: DesignerStep) => {
+  // New shell: 3 steps (Design → Link data → Animate). Each step shows only its own panels:
+  // the left dock, the right dock's tab and the bottom bar all follow activeStep.
+  const enterStep = (raw: DesignerStep) => {
+    const step = railOf(raw);
     setActiveStep(step);
     setPanelsHidden(false);
-    if (step === 'template') { setLeftTab('insert'); return; }
-    if (step === 'design') { setCtxTab('style'); setRightTab('inspect'); return; }
-    if (step === 'data') { setCtxTab('data'); setRightTab('inspect'); return; }
-    if (step === 'motion') { setCtxTab('motion'); setRightTab('inspect'); return; }
-    // publish: the open problem first (try with data / save), else the Publish dialog
-    const open = steps.find((x) => (x.id === 'preview' || x.id === 'save') && !x.done);
+    setRightTab('inspect');
+    setCtxTab(step === 'design' ? 'style' : step);
+    if (step === 'design') {
+      if (raw === 'template' || !['insert', 'graphics', 'assets', 'layers'].includes(leftTab)) setLeftTab('insert');
+    } else {
+      // Drawing tools belong to Design; the other steps only pick boxes.
+      setTool('select');
+      setLeftTab(step === 'data' ? 'dataPanel' : 'layers');
+    }
+  };
+  enterStepRef.current = enterStep;
+  // After the last step: fix what blocks going on air first (save), else the Publish dialog.
+  const finishSteps = () => {
+    const open = steps.find((x) => x.id === 'save' && !x.done);
     if (open) goToStep(open.id);
     else if (!readOnly) setPublishOpen(true);
+  };
+  const goToRailStep = (step: DesignerStep) => {
+    if (step === 'publish') { finishSteps(); return; }
+    enterStep(step);
   };
   const goToStep = (id: StepId) => {
     if (id === 'start') setLeftTab('insert');
@@ -1388,7 +1400,7 @@ function DesignerEditor({ id }: { id: string }) {
       )}
       {accountLocked && <AccountLockBar />}
       {newShell
-        ? load.kind === 'ready' && meta && <StepRail steps={steps} active={activeStep} onStep={goToRailStep} />
+        ? load.kind === 'ready' && meta && <StepRail steps={steps} active={activeStep} onStep={goToRailStep} onFinish={finishSteps} />
         : load.kind === 'ready' && meta && <StepsBar steps={steps} onStep={goToStep} />}
       {banner && (
         <div className="flex shrink-0 items-center gap-3 border-b border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-100">
@@ -1408,7 +1420,7 @@ function DesignerEditor({ id }: { id: string }) {
       )}
 
       <div className="flex min-h-0 flex-1">
-        {newShell ? <AddDock {...leftDockProps} uiMode={ui.mode} /> : <LeftDock {...leftDockProps} />}
+        {newShell ? <AddDock {...leftDockProps} uiMode={ui.mode} step={railOf(activeStep)} /> : <LeftDock {...leftDockProps} />}
 
         <CanvasArea
           viewportRef={viewportRef}
@@ -1416,6 +1428,7 @@ function DesignerEditor({ id }: { id: string }) {
           handActive={handActive}
           onViewportPointerDown={onViewportPointerDown}
           palette={{ tool, setTool, disabled: readOnly, polygonShape, setPolygonShape }}
+          hidePalette={newShell && railOf(activeStep) !== 'design'}
           canvas={{
             doc: st.doc,
             selected,
@@ -1481,7 +1494,8 @@ function DesignerEditor({ id }: { id: string }) {
           <ContextDock
             hidden={panelsHidden}
             tab={ctxTab}
-            setTab={(t) => { setCtxTab(t); setActiveStep(t === 'style' ? 'design' : t); }}
+            setTab={(t) => enterStep(t === 'style' ? 'design' : t)}
+            step={railOf(activeStep)}
             uiMode={ui.mode}
             setUiMode={ui.setMode}
             selection={selectionInfo}
@@ -1508,7 +1522,7 @@ function DesignerEditor({ id }: { id: string }) {
       {newShell ? (
         <NewBottomDock
           uiMode={ui.mode}
-          step={activeStep}
+          step={railOf(activeStep)}
           timelineOpen={timelineOpen && !panelsHidden && load.kind === 'ready'}
           timelineFallback={classicAnimateDock}
           testFallback={(
@@ -1526,6 +1540,7 @@ function DesignerEditor({ id }: { id: string }) {
               selectedCount={selected.length}
               elementCount={elementCount}
               publishedRev={meta?.publishedRev}
+              compact={railOf(activeStep) === 'design'}
             />
           )}
         />

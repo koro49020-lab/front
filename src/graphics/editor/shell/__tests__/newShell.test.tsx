@@ -82,6 +82,9 @@ test('flag on: new frame, Simple by default, Simple|Pro toggle remembered', asyn
   expect(screen.queryByTestId('steps-bar')).toBeNull();
   // LIVE/SIM moved out of the top bar into the Test bar
   expect(within(screen.getByTestId('new-topbar')).queryByText('SIMULATION')).toBeNull();
+  // Design step: the bottom bar is only chips; the test controls come with Link data / Animate
+  expect(within(screen.getByTestId('test-bar')).queryByTestId('test-dock-mode')).toBeNull();
+  fireEvent.click(screen.getByTestId('step-next'));
   expect(within(screen.getByTestId('test-bar')).getByTestId('test-dock-mode')).toBeInTheDocument();
   expect(screen.getByTestId('engine-phase')).toBeInTheDocument();
   const toggle = screen.getByTestId('ui-mode-switch');
@@ -111,7 +114,7 @@ test('flag on: Add | Layers, templates first and no HTML/Code in Simple; HTML/Co
   expect(within(dock).getByTestId('insert-html-css')).toBeInTheDocument();
 });
 
-test('flag on: StepRail jumps to the context dock tab; registered panels replace the fallback; pro panels hide in Simple', async () => {
+test('flag on: 3 steps pick the right dock; registered panels replace the fallback; pro panels hide in Simple', async () => {
   localStorage.setItem(NEW_SHELL_KEY, '1');
   __resetUiModeForTests();
   registerPanel({ id: 'data.test', dock: 'right', tab: 'data', step: 'data', mode: 'simple', title: 'T', render: () => <div>simple data card</div> });
@@ -119,19 +122,28 @@ test('flag on: StepRail jumps to the context dock tab; registered panels replace
   mount();
   const rail = await screen.findByTestId('step-rail');
   const dock = screen.getByTestId('context-dock');
-  expect(within(dock).getByRole('tab', { name: 'Style' }).getAttribute('aria-selected')).toBe('true');
+  expect(rail.querySelectorAll('[data-step]')).toHaveLength(3);
+  expect(within(dock).queryByRole('tab')).toBeNull(); // the step is the tab
+  expect(within(dock).getByTestId('right-step-design')).toBeInTheDocument();
+  expect(screen.getByTestId('tool-palette')).toBeInTheDocument();
   fireEvent.click(rail.querySelector('[data-step="data"]')!);
-  expect(within(dock).getByRole('tab', { name: 'Data' }).getAttribute('aria-selected')).toBe('true');
+  expect(within(dock).getByTestId('right-step-data')).toBeInTheDocument();
+  expect(screen.queryByTestId('tool-palette')).toBeNull(); // drawing tools only in Design
+  expect(within(screen.getByTestId('add-dock')).getByText('Live data')).toBeInTheDocument();
   expect(within(dock).getByText('simple data card')).toBeInTheDocument();
   expect(within(dock).queryByText('pro data card')).toBeNull();
   fireEvent.click(within(dock).getByTestId('context-pro-hint'));
   expect(within(dock).getByText('pro data card')).toBeInTheDocument();
   // Motion has nothing registered: the classic rules panel is the fallback
-  fireEvent.click(rail.querySelector('[data-step="motion"]')!);
-  expect(within(dock).getByRole('tab', { name: 'Motion' }).getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(screen.getByTestId('step-next'));
+  expect(within(dock).getByTestId('right-step-motion')).toBeInTheDocument();
+  expect(within(screen.getByTestId('add-dock')).queryByText('Add')).toBeNull();
+  expect(screen.getByTestId('step-next').textContent).toContain('publish');
+  fireEvent.click(screen.getByTestId('step-back'));
+  expect(within(dock).getByTestId('right-step-data')).toBeInTheDocument();
 });
 
-test('railSteps folds the progress steps into 5 and keeps the data hint', () => {
+test('railSteps folds the progress steps into 3 (Design, Link data, Animate) and keeps the data hint', () => {
   const steps = [
     { id: 'start', label: 'Start', done: true, hint: '1 layer' },
     { id: 'size', label: 'Size', done: true, hint: '' },
@@ -143,8 +155,9 @@ test('railSteps folds the progress steps into 5 and keeps the data hint', () => 
     { id: 'publish', label: 'On air', done: false, hint: 'Publish' },
   ] as any;
   const r = railSteps(steps);
-  expect(r.map((s) => s.id)).toEqual(['template', 'design', 'data', 'motion', 'publish']);
-  expect(r.map((s) => s.done)).toEqual([true, true, false, false, false]);
-  expect(r[2].hint).toContain('Connect to live data');
-  expect(r[3].optional).toBe(true);
+  expect(r.map((s) => s.id)).toEqual(['design', 'data', 'motion']);
+  expect(r.map((s) => s.label)).toEqual(['Design', 'Link data', 'Animate']);
+  expect(r.map((s) => s.done)).toEqual([true, false, false]);
+  expect(r[1].hint).toContain('Connect to live data');
+  expect(r[2].optional).toBe(true);
 });

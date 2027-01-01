@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ScoreSync corner crawler</title>
+<!--
+  DisplayHud "Corner crawler" browser link for OBS (front/src/dashboard/CrawlerGroup.tsx).
+  crawler.html#t=<tournament name>&tl=100&br=100&sp=100&on=tl,br
+    t   text that crawls along the tape (the tournament name)
+    tl  top-left tape size in % (0 hides it)       br  bottom-right tape size in %
+    sp  crawl speed in %
+  The 1920x1080 stage is the overlay. The CONTROLLER sits BELOW y=1080, so a
+  1920x1080 OBS Browser Source never shows it. To use it inside OBS, set the
+  source height to 1300, crop 220 px off the bottom (Alt+drag or Transform >
+  Crop) and use "Interact". Settings are kept in this browser's storage; a
+  link pasted with new values (Copy link) wins over the stored ones.
+  No app code and no backend call.
+-->
+<style>
+  html, body { margin: 0; background: transparent; }
+  body { width: 1920px; font-family: "Arial Black", "Segoe UI Black", Impact, sans-serif; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; }
+
+  /* A zero-size anchor on the screen corner: scaling grows the tapes out of the corner. */
+  .corner { position: absolute; width: 0; height: 0; }
+  .corner.tl { left: 0; top: 0; transform-origin: 0 0; }
+  .corner.br { left: 1920px; top: 1080px; transform-origin: 0 0; }
+
+  .tape {
+    position: absolute; left: 0; top: 0; width: 1500px; height: 72px; margin: -36px 0 0 -750px;
+    overflow: hidden; box-sizing: border-box;
+    background: linear-gradient(180deg, #fff1a8 0%, #f4cf5d 22%, #e0ac32 55%, #b8801c 100%);
+    border-top: 3px solid #fff4c2; border-bottom: 3px solid #8a5d10;
+    box-shadow: 0 6px 18px rgba(0,0,0,.45);
+  }
+  .tape.back {
+    height: 52px; margin-top: -26px; filter: brightness(.78) saturate(.9);
+    box-shadow: 0 4px 12px rgba(0,0,0,.35);
+  }
+  /* Gloss that sweeps along the tape. */
+  .tape::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(100deg, transparent 0%, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%, transparent 100%);
+    background-size: 300% 100%; animation: sheen 4.5s linear infinite; mix-blend-mode: soft-light;
+  }
+  @keyframes sheen { from { background-position: 150% 0; } to { background-position: -150% 0; } }
+
+  /* translate = where the tape's centre sits, from the corner. */
+  .tl .tape.front { transform: translate(260px, 135px) rotate(-26deg); }
+  .tl .tape.back  { transform: translate(150px, 40px) rotate(-17deg); }
+  .br .tape.front { transform: translate(-260px, -135px) rotate(-26deg); }
+  .br .tape.back  { transform: translate(-150px, -40px) rotate(-17deg); }
+
+  .track { position: absolute; top: 0; left: 0; height: 100%; display: flex; white-space: nowrap; will-change: transform; animation: crawl linear infinite; }
+  .track.rev { animation-direction: reverse; }
+  @keyframes crawl { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  .seg { display: flex; align-items: center; height: 100%; }
+  .txt { color: #141008; font-size: 40px; line-height: 1; letter-spacing: 1px; padding: 0 26px; text-transform: uppercase; text-shadow: 0 1px 0 rgba(255,240,180,.5); }
+  .back .txt { font-size: 28px; padding: 0 20px; }
+  .bars { display: flex; gap: 9px; height: 100%; align-items: stretch; padding: 0 6px; }
+  .bars i { display: block; width: 12px; background: #141008; transform: skewX(-28deg); }
+  .back .bars i { width: 9px; }
+
+  /* ---------- controller (below the 1080 line) ---------- */
+  #ctl {
+    width: 1920px; min-height: 200px; box-sizing: border-box; padding: 18px 28px;
+    background: #15161a; color: #e8e8ea; font: 14px/1.3 "Segoe UI", Arial, sans-serif;
+    border-top: 2px dashed #d9a92f; display: flex; flex-wrap: wrap; gap: 18px 34px; align-items: center;
+  }
+  #ctl h3 { margin: 0; width: 100%; font-size: 15px; color: #f3cc5a; letter-spacing: .5px; }
+  #ctl h3 small { color: #8a8c93; font-weight: normal; margin-left: 10px; }
+  #ctl label { display: flex; align-items: center; gap: 10px; }
+  #ctl input[type=range] { width: 260px; accent-color: #e0ac32; }
+  #ctl input[type=text] { width: 420px; padding: 6px 8px; background: #0d0e11; color: inherit; border: 1px solid #3a3c42; border-radius: 4px; font: inherit; }
+  #ctl output { min-width: 46px; color: #f3cc5a; font-variant-numeric: tabular-nums; }
+  #ctl button { padding: 7px 14px; background: #2a2b31; color: inherit; border: 1px solid #44464d; border-radius: 4px; font: inherit; cursor: pointer; }
+  #ctl button:hover { border-color: #e0ac32; }
+  #ctl .hint { width: 100%; color: #8a8c93; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="corner tl" id="tl"></div>
+  <div class="corner br" id="br"></div>
+</div>
+
+<div id="ctl">
+  <h3>CORNER CRAWLER CONTROLLER <small>sits under the 1080 line, OBS at 1920×1080 never shows it</small></h3>
+  <label>Text <input type="text" id="c-t" maxlength="80"></label>
+  <label>Top-left size <input type="range" id="c-tl" min="0" max="200" step="1"><output id="o-tl"></output></label>
+  <label>Bottom-right size <input type="range" id="c-br" min="0" max="200" step="1"><output id="o-br"></output></label>
+  <label>Speed <input type="range" id="c-sp" min="20" max="300" step="5"><output id="o-sp"></output></label>
+  <button type="button" id="c-reset">Reset sizes</button>
+  <button type="button" id="c-copy">Copy link with these settings</button>
+  <div class="hint">0% hides a corner. Changes save in this browser at once. In OBS: set the source height to 1300, crop 220 px off the bottom, then right-click → Interact to use these controls. Or set it up here and paste the copied link into OBS.</div>
+</div>
+
+<script>
+  (function () {
+    var KEY = 'cornerCrawler:v1';
+    var DEF = { t: 'TOURNAMENT', tl: 100, br: 100, sp: 100 };
+    var clamp = function (v, lo, hi, d) { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+    var clean = function (s) {
+      return {
+        t: String(s.t == null ? DEF.t : s.t).slice(0, 80),
+        tl: clamp(s.tl, 0, 200, DEF.tl), br: clamp(s.br, 0, 200, DEF.br), sp: clamp(s.sp, 20, 300, DEF.sp),
+      };
+    };
+
+    // Link values are the starting point; stored values win unless the link changed
+    // since they were stored (a newly pasted link always shows what it says).
+    var hash = location.hash.slice(1) || location.search.slice(1);
+    var p = new URLSearchParams(hash);
+    var fromLink = {};
+    ['t', 'tl', 'br', 'sp'].forEach(function (k) { if (p.has(k)) fromLink[k] = p.get(k); });
+    var stored = null;
+    try { stored = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { stored = null; }
+    var s = clean(Object.assign({}, DEF, fromLink, stored && stored.link === hash ? stored.s : {}));
+
+    var save = function () { try { localStorage.setItem(KEY, JSON.stringify({ link: hash, s: s })); } catch (e) {} };
+
+    var esc = function (x) { return x.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    var segHtml = function () {
+      return '<span class="seg"><span class="txt">' + esc(s.t || ' ') + '</span><span class="bars"><i></i><i></i><i></i><i></i></span></span>';
+    };
+    // One half of the track must be wider than the tape so the -50% loop is seamless.
+    var trackHtml = function (rev) {
+      var half = '';
+      var n = Math.max(4, Math.ceil(2200 / Math.max(120, (s.t.length || 1) * 30 + 110)));
+      for (var i = 0; i < n; i++) half += segHtml();
+      return '<div class="track' + (rev ? ' rev' : '') + '">' + half + half + '</div>';
+    };
+    var build = function (el) {
+      el.innerHTML = '<div class="tape back">' + trackHtml(true) + '</div><div class="tape front">' + trackHtml(false) + '</div>';
+    };
+    var tlEl = document.getElementById('tl'), brEl = document.getElementById('br');
+
+    var setSpeed = function () {
+      // Keep a constant px/s whatever the text length: duration = half track width / speed.
+      var tracks = document.querySelectorAll('.track');
+      for (var i = 0; i < tracks.length; i++) {
+        var w = tracks[i].scrollWidth / 2 || 1500;
+        var pxPerSec = (tracks[i].parentNode.classList.contains('back') ? 45 : 70) * s.sp / 100;
+        tracks[i].style.animationDuration = (w / pxPerSec).toFixed(2) + 's';
+      }
+    };
+    var setSize = function () {
+      tlEl.style.display = s.tl > 0 ? '' : 'none';
+      brEl.style.display = s.br > 0 ? '' : 'none';
+      tlEl.style.transform = 'scale(' + s.tl / 100 + ')';
+      brEl.style.transform = 'scale(' + s.br / 100 + ')';
+    };
+    var render = function () { build(tlEl); build(brEl); setSize(); setSpeed(); };
+
+    // ---- controller ----
+    var $ = function (id) { return document.getElementById(id); };
+    var sync = function () {
+      $('c-t').value = s.t; $('c-tl').value = s.tl; $('c-br').value = s.br; $('c-sp').value = s.sp;
+      $('o-tl').textContent = s.tl + '%'; $('o-br').textContent = s.br + '%'; $('o-sp').textContent = s.sp + '%';
+    };
+    $('c-t').addEventListener('input', function (e) { s.t = e.target.value.slice(0, 80); save(); render(); });
+    ['tl', 'br'].forEach(function (k) {
+      $('c-' + k).addEventListener('input', function (e) { s[k] = clamp(e.target.value, 0, 200, 100); save(); setSize(); sync(); });
+    });
+    $('c-sp').addEventListener('input', function (e) { s.sp = clamp(e.target.value, 20, 300, 100); save(); setSpeed(); sync(); });
+    $('c-reset').addEventListener('click', function () { s.tl = 100; s.br = 100; s.sp = 100; save(); setSize(); setSpeed(); sync(); });
+    $('c-copy').addEventListener('click', function () {
+      var q = new URLSearchParams({ t: s.t, tl: String(s.tl), br: String(s.br), sp: String(s.sp) });
+      var link = location.origin + location.pathname + '#' + q.toString();
+      var done = function () { $('c-copy').textContent = 'Copied ✓'; setTimeout(function () { $('c-copy').textContent = 'Copy link with these settings'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, function () { prompt('Copy this link', link); });
+      else prompt('Copy this link', link);
+    });
+    // Another tab of the same browser (e.g. a preview) changed the settings.
+    window.addEventListener('storage', function (e) {
+      if (e.key !== KEY || !e.newValue) return;
+      try { var v = JSON.parse(e.newValue); if (v.link === hash) { s = clean(v.s); sync(); render(); } } catch (err) {}
+    });
+
+    // A new link in the same page (hash only): start over with its values.
+    window.addEventListener('hashchange', function () { location.reload(); });
+
+    sync();
+    render();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(setSpeed);
+  })();
+</script>
+</body>
+</html>

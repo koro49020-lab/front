@@ -11,6 +11,7 @@ import { useLocalWeaponDetails } from '../../shared/hooks/useLocalWeaponDetails'
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { isPlayerDead } from '../../shared/hooks/unsortteams';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 
 /* -------------------- Interfaces -------------------- */
 interface Tournament {
@@ -80,7 +81,7 @@ const INK = '#0d0f13';
 
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 const withAlpha = (color: string, alpha: number) => {
@@ -742,7 +743,7 @@ const Mvp: React.FC<MatchFragrsProps> = ({ tournament, round, matchData, weaponD
                   transition={{ delay: 0.45, duration: 0.7, ease }}
                 >
                   <img
-                    src={playerPhoto(topPlayer.picUrl, 'photoLarge')?.trim() || DEFAULT_CHAR}
+                    src={playerPhoto(topPlayer.picUrl, 'photoLarge')?.trim() || characterForPlayer(topPlayer)}
                     onError={onPicError}
                     alt=""
                     className="absolute object-contain object-bottom h-full max-w-full left-[60px] "

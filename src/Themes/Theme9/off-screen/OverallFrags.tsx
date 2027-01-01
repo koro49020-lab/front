@@ -3,6 +3,7 @@ import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* FOREST — Overall Fraggers ("ROAD TO MVP"), top 5.
    Data preserved: the shared Fragger Score pooled from matchDatas
@@ -551,11 +552,11 @@ const Photo: React.FC<{ p: FraggerRow; on: boolean; lit: boolean; style: React.C
       }}
     >
       <img
-        src={playerPhoto(p.picUrl) || DEFAULT_CHAR}
+        src={playerPhoto(p.picUrl) || characterForPlayer(p)}
         alt={p.playerName}
         style={{ width: '100%', height: '100%', display: 'block', objectFit: 'contain', objectPosition: 'bottom center', filter: lit ? 'brightness(1)' : 'brightness(0)', transition: `filter ${S(600)}ms ease` }}
         onError={(e) => {
-          (e.target as HTMLImageElement).src = DEFAULT_CHAR;
+          (e.target as HTMLImageElement).src = characterForPlayer(p);
         }}
       />
     </div>

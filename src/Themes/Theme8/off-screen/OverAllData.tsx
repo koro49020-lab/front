@@ -7,6 +7,7 @@ import {
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* THEME8 "WHITE LABEL" — Overall Standings, ONE PAGE (no pager).
    Data preserved: computeRankedStandings(matchDatas), or the overallData
@@ -590,7 +591,7 @@ const LeaderBand: React.FC<{ team: Row; second?: Row; roster: RosterPlayer[]; pr
               >
                 {/* fitted by height so the head is never cropped */}
                 <img
-                  src={playerPhoto(p.pic) || DEF_PLAYER}
+                  src={playerPhoto(p.pic) || characterForPlayer(p)}
                   alt={p.name}
                   style={{
                     position: 'absolute',

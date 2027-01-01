@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: local matchData state, propMatchData sync effect, and the REST
 // fallback fetch removed. PublicThemeRenderer always supplies matchData as
 // a prop for this view now.
@@ -135,7 +136,7 @@ const PlayerH2H: React.FC<PlayerH2HProps> = ({ tournament, round, match, matchDa
             className="w-[600px] h-[505px] p-8 flex flex-col items-center justify-center ">
         
             <img 
-              src={playerPhoto(first.picUrl) || '/def_char.png'}
+              src={playerPhoto(first.picUrl) || characterForPlayer(first)}
               alt={first.playerName} 
               className="w-[200px] h-[200px] object-cover  top-[100px] absolute " 
             />
@@ -175,7 +176,7 @@ const PlayerH2H: React.FC<PlayerH2HProps> = ({ tournament, round, match, matchDa
             className="w-[600px] h-[505px] p-8 flex flex-col items-center justify-center "
           >
             <img
-              src={playerPhoto(second.picUrl) || '/def_char.png'}
+              src={playerPhoto(second.picUrl) || characterForPlayer(second)}
               alt={second.playerName}
               className="w-[200px] h-[200px] object-cover  top-[100px] absolute"
             />

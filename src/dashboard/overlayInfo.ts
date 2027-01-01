@@ -27,7 +27,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { holdRankingPageLocal, onRankingPages } from '../Themes/shared/hooks/rankingPager.ts';
-import { getShowState, subscribeShowState } from './showState.ts';
+import { getShowState, sendInfoLoop, subscribeShowState } from './showState.ts';
 
 /** The `view` query value that marks an Info link. */
 export const INFO_LINK_VIEW = 'Info';
@@ -71,7 +71,37 @@ export const INFO_STAGE_W = 1920;
 export const INFO_STAGE_H = 1080;
 /** No placement saved: the overlay at its own 1920×1080 size, filling the stage exactly. */
 export const DEFAULT_INFO_LAYOUT: InfoLayout = { x: 0, y: 0, s: 1 };
-export interface InfoBackground { url: string; kind: 'image' | 'video'; w: number; h: number; fit: 'cover' | 'contain' }
+export interface InfoBackground {
+  url: string; kind: 'image' | 'video'; w: number; h: number; fit: 'cover' | 'contain';
+  /** Colour adjustments, applied when shown (the stored file is untouched): hue turn in degrees (-180..180, default 0), saturation and lightness in % (0..200, default 100). Left out at their defaults. */
+  hue?: number; sat?: number; light?: number;
+}
+
+export const BG_ADJUST_DEFAULTS = { hue: 0, sat: 100, light: 100 } as const;
+const clampNum = (v: unknown, lo: number, hi: number, def: number): number => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
+};
+/** The colour adjustments of a background, only those away from their defaults. */
+export function cleanAdjust(raw: { hue?: unknown; sat?: unknown; light?: unknown } | null | undefined): Pick<InfoBackground, 'hue' | 'sat' | 'light'> {
+  const out: Pick<InfoBackground, 'hue' | 'sat' | 'light'> = {};
+  const hue = clampNum(raw?.hue, -180, 180, 0);
+  const sat = clampNum(raw?.sat, 0, 200, 100);
+  const light = clampNum(raw?.light, 0, 200, 100);
+  if (hue !== 0) out.hue = hue;
+  if (sat !== 100) out.sat = sat;
+  if (light !== 100) out.light = light;
+  return out;
+}
+/** The CSS filter for a background's colour adjustments; undefined = none. */
+export function backgroundFilter(b: Pick<InfoBackground, 'hue' | 'sat' | 'light'> | null | undefined): string | undefined {
+  const a = cleanAdjust(b);
+  const parts: string[] = [];
+  if (a.hue !== undefined) parts.push(`hue-rotate(${a.hue}deg)`);
+  if (a.sat !== undefined) parts.push(`saturate(${a.sat}%)`);
+  if (a.light !== undefined) parts.push(`brightness(${a.light}%)`);
+  return parts.length ? parts.join(' ') : undefined;
+}
 export interface InfoScene { background: InfoBackground | null; layouts: Record<string, InfoLayout> }
 
 export interface InfoRotationItem { view: string; theme: string | null; page: number | null; layout?: InfoLayout | null }
@@ -93,6 +123,9 @@ let infoStamp = -1;
 let scene: InfoScene = { background: null, layouts: {} };
 let info: OverlayInfo = { view: null, theme: null, rotating: false, layout: DEFAULT_INFO_LAYOUT, background: null };
 let lastStep = '';
+/** Info links only (enableInfoPageLearning): tell the relay how far the rotation got. */
+let reportLoop = false;
+let lastLoopReport = '';
 const PAGES_KEY = 'overlayInfo:pages:v1';
 /** Pages per `theme|view`, as the rankings reported them. */
 let knownPages: Record<string, number> = {};
@@ -137,6 +170,7 @@ export function cleanBackground(raw: unknown): InfoBackground | null {
     w: Number(b.w) || 0,
     h: Number(b.h) || 0,
     fit: b.fit === 'contain' ? 'contain' : 'cover',
+    ...cleanAdjust(b),
   } : null;
 }
 export function cleanScene(raw: unknown): InfoScene {
@@ -264,12 +298,28 @@ const sameLayout = (a: InfoLayout, b: InfoLayout) => a.x === b.x && a.y === b.y 
   && layoutSy(a) === layoutSy(b) && sameCrop(layoutCrop(a), layoutCrop(b));
 const sameBackground = (a: InfoBackground | null, b: InfoBackground | null) =>
   a === b || (!!a && !!b && a.url === b.url && a.fit === b.fit);
+/**
+ * The desktop Show Flow switches to the next match once the Auto-result has
+ * shown every step (pages included) since the result started: say so to the
+ * local relay (server.cjs infoLoop). Sent only when something changes.
+ */
+function reportLoopProgress(r: InfoRotation, slot: number, total: number): void {
+  const start = getShowState().showState?.resultStartAt || 0;
+  if (start <= 0) return;
+  const done = Date.now() >= start && slot >= total;
+  const key = `${start}:${total}:${r.intervalSec}:${done}`;
+  if (key === lastLoopReport) return;
+  lastLoopReport = key;
+  try { sendInfoLoop({ resultStartAt: start, total, intervalSec: r.intervalSec, done }); } catch { /* no socket */ }
+}
+
 function recompute(): void {
   if (timer) { clearTimeout(timer); timer = null; }
   let next: OverlayInfo;
   if (rotation) {
-    const { index, page, nextAt, slot } = currentSlot(rotation, Date.now());
+    const { index, page, nextAt, slot, total } = currentSlot(rotation, Date.now());
     const item = rotation.items[index];
+    if (reportLoop) reportLoopProgress(rotation, slot, total);
     // A standings step holds its page, before subscribers re-render so the
     // ranking mounts on that page.
     const step = `${slot}:${index}:${page}`;
@@ -338,6 +388,8 @@ let learning = false;
 export function enableInfoPageLearning(): void {
   if (learning) return;
   learning = true;
+  reportLoop = true;
+  recompute();
   onRankingPages((view, pages) => {
     if (!rotation || info.view !== view || !info.theme) return;
     const key = `${info.theme}|${view}`;

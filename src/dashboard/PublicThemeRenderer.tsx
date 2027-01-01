@@ -26,6 +26,7 @@ import { useShowState } from './showState.ts';
 import { STUDIO_LINK_VIEW, useStudioItem } from './studioState.ts';
 import InfoControlStrip from './InfoControlStrip.tsx';
 import { loadPlayerPhotos, reshufflePlayerPhotos, usePlayerPhotosVersion } from '../Themes/shared/playerPhoto.ts';
+import { useDefaultCharactersVersion, withDefaultCharacters } from '../Themes/shared/defaultCharacter.ts';
 
 
 // ============================================================================
@@ -119,6 +120,8 @@ const PublicThemeRenderer: React.FC = () => {
   // once per tournament, and every view change picks new random poses.
   useEffect(() => { loadPlayerPhotos(tournamentId); }, [tournamentId]);
   const photosVersion = usePlayerPhotosVersion();
+  // Players with no photo get one of the default characters each (defaultCharacter.ts).
+  const charactersVersion = useDefaultCharactersVersion();
   const posesView = useRef(displayedView);
   if (posesView.current !== displayedView) {
     posesView.current = displayedView;
@@ -262,10 +265,16 @@ const PublicThemeRenderer: React.FC = () => {
   const round = state?.round ?? initialStaticCache?.roundData ?? null;
   const matches = state?.matches ?? initialStaticCache?.matchesList ?? [];
   const match = state?.match ?? null;
-  const matchData = state?.matchData ?? null;
+  const rawMatchData = state?.matchData ?? null;
+  const rawOverallData = state?.overallData ?? null;
+  const rawMatchDatas = state?.matchDatas;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const matchData = useMemo(() => withDefaultCharacters(rawMatchData), [rawMatchData, charactersVersion]);
   const deadTeamList = state?.deadTeamList ?? [];
-  const overallData = state?.overallData ?? null;
-  const matchDatas = state?.matchDatas ?? [];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const overallData = useMemo(() => withDefaultCharacters(rawOverallData), [rawOverallData, charactersVersion]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const matchDatas = useMemo(() => (rawMatchDatas ?? []).map(withDefaultCharacters), [rawMatchDatas, charactersVersion]);
   const backpackInfo = null;
 
   // Placeholder until the first fetch settles — UNLESS the static shell is

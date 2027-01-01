@@ -71,3 +71,86 @@ test('rename saves through the assets PUT', async () => {
   expect(body.assets.map((a: any) => a.label)).toEqual(['Sponsor Board', 'Main logo']);
   await waitFor(() => expect(screen.getByText('Main logo')).toBeTruthy());
 });
+
+test('background COPY LINK puts the asset.html link (fit + colour adjustments) on the clipboard', async () => {
+  const { backgroundLink } = await import('./hudAssets.ts');
+  const bg = { url: 'https://res.cloudinary.com/x/video/upload/v.mp4', fit: 'cover', hue: 30, sat: 100, light: 80 };
+  const link = backgroundLink(bg, 'https://site.test');
+  expect(link.startsWith('https://site.test/asset.html#')).toBe(true);
+  const p = new URLSearchParams(link.split('#')[1]);
+  expect(p.get('u')).toBe(bg.url);
+  expect(p.get('fit')).toBe('cover');
+  expect(p.get('h')).toBe('30');
+  expect(p.get('s')).toBeNull(); // default left out
+  expect(p.get('l')).toBe('80');
+  expect(new URLSearchParams(backgroundLink({ url: bg.url, fit: 'contain' }, 'o').split('#')[1]).get('fit')).toBeNull();
+
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  mockGet.mockResolvedValue({ data: { tournaments: [list[1]] } });
+  const { default: AssetsPage } = await import('./AssetsPage');
+  render(<AssetsPage />);
+  await waitFor(() => expect(screen.getByText('COPY LINK')).toBeTruthy());
+  fireEvent.click(screen.getByText('COPY LINK'));
+  await waitFor(() => expect(screen.getByText(/Link copied/)).toBeTruthy());
+  expect(writeText.mock.calls[0][0]).toContain('/asset.html#u=https%3A%2F%2Fres.cloudinary.com%2Fx%2Fvideo%2Fupload%2Fv.mp4&fit=cover');
+});
+
+test('admins get OTHER ACCOUNTS: look at other accounts\u2019 assets and ADD one to their own tournament', async () => {
+  localStorage.setItem('user', JSON.stringify({ _id: 'me', isAdmin: true }));
+  const shared = [{
+    tournamentId: 'o1', tournamentName: 'Their Cup', ownerId: 'u2', ownerName: 'otheradmin', ownerRole: 'admin',
+    assets: [img('z', 'Their Banner', 'Sponsors')], overlayBackground: null,
+  }];
+  mockGet.mockImplementation((url: string) => Promise.resolve({ data: { tournaments: url.endsWith('/shared') ? shared : [list[0]] } }));
+  mockPut.mockImplementation((_url: string, body: any) => Promise.resolve({ data: body }));
+  const { default: AssetsPage } = await import('./AssetsPage');
+  render(<AssetsPage />);
+  await waitFor(() => expect(screen.getByText('Sponsor Board')).toBeTruthy());
+  fireEvent.click(screen.getByText('OTHER ACCOUNTS'));
+  await waitFor(() => expect(screen.getByText('Their Banner')).toBeTruthy());
+  expect(mockGet).toHaveBeenCalledWith('/tournaments/assets/shared');
+  expect(screen.getByText('otheradmin')).toBeTruthy();
+  fireEvent.click(screen.getByText('ADD'));
+  await waitFor(() => expect(screen.getByText('Added to GG Elite.')).toBeTruthy());
+  const [url, body] = mockPut.mock.calls[mockPut.mock.calls.length - 1];
+  expect(url).toBe('/tournaments/t1/assets');
+  expect(body.assets).toHaveLength(3);
+  expect(body.assets[2].url).toBe(shared[0].assets[0].url);
+  expect(body.assets[2].id).not.toBe('z');
+  // back on MY ASSETS the copy is there
+  fireEvent.click(screen.getByText('MY ASSETS'));
+  expect(screen.getByText('Their Banner')).toBeTruthy();
+  localStorage.removeItem('user');
+});
+
+test('non-admins see no OTHER ACCOUNTS tab', async () => {
+  localStorage.setItem('user', JSON.stringify({ _id: 'me', isAdmin: false }));
+  mockGet.mockResolvedValue({ data: { tournaments: [list[0]] } });
+  const { default: AssetsPage } = await import('./AssetsPage');
+  render(<AssetsPage />);
+  await waitFor(() => expect(screen.getByText('Sponsor Board')).toBeTruthy());
+  expect(screen.queryByText('OTHER ACCOUNTS')).toBeNull();
+  localStorage.removeItem('user');
+});
+
+test('BG tick on an asset makes it the background; ticking it again removes it', async () => {
+  localStorage.removeItem('user');
+  mockGet.mockResolvedValue({ data: { tournaments: [list[0]] } });
+  mockPut.mockImplementation((_url: string, body: any) => Promise.resolve({ data: body }));
+  const { default: AssetsPage } = await import('./AssetsPage');
+  const { container } = render(<AssetsPage />);
+  await waitFor(() => expect(screen.getByText('Sponsor Board')).toBeTruthy());
+  const ticks = () => Array.from(container.querySelectorAll('button.hd-asset-bg')) as HTMLButtonElement[];
+  expect(ticks()).toHaveLength(2);
+  mockPut.mockClear();
+  fireEvent.click(ticks()[0]);
+  await waitFor(() => expect(screen.getByText(/is now the background/)).toBeTruthy());
+  expect(mockPut).toHaveBeenCalledWith('/tournaments/t1', { overlayBackground: expect.objectContaining({ url: list[0].assets[0].url, kind: 'image', w: 100, h: 50, fit: 'cover' }) });
+  expect(ticks()[0].getAttribute('aria-pressed')).toBe('true');
+  expect(ticks()[1].getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(ticks()[0]);
+  await waitFor(() => expect(screen.getByText('Background removed.')).toBeTruthy());
+  expect(mockPut).toHaveBeenLastCalledWith('/tournaments/t1', { overlayBackground: null });
+  expect(ticks()[0].getAttribute('aria-pressed')).toBe('false');
+});

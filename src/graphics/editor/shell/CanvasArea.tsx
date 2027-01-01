@@ -14,14 +14,16 @@ export interface CanvasAreaProps {
   handActive: boolean;
   onViewportPointerDown(e: React.PointerEvent): void;
   palette: React.ComponentProps<typeof ToolPalette>;
+  /** New shell: the drawing tools show only in the Design step. */
+  hidePalette?: boolean;
   /** Everything the Canvas gets, passed through unchanged. */
   canvas: React.ComponentProps<typeof Canvas>;
 }
 
-export function CanvasArea({ viewportRef, loading, handActive, onViewportPointerDown, palette, canvas }: CanvasAreaProps) {
+export function CanvasArea({ viewportRef, loading, handActive, onViewportPointerDown, palette, hidePalette, canvas }: CanvasAreaProps) {
   return (
     <>
-        <ToolPalette {...palette} />
+        {!hidePalette && <ToolPalette {...palette} />}
         <div
           ref={viewportRef as React.RefObject<HTMLDivElement>}
           className="relative min-w-0 flex-1 overflow-auto bg-[#0d0d11]"

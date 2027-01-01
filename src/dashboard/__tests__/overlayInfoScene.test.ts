@@ -86,3 +86,22 @@ test('crop: kept and clamped, and the shown box is the part left times the scale
   expect(m.cleanLayout({ x: 0, y: 0, s: 1, crop: { l: 0, t: 0, r: 0, b: 0 } })).toEqual({ x: 0, y: 0, s: 1 });
   expect(m.cleanCrop({ l: 3000, r: 3000, t: 0, b: 0 })).toEqual({ l: 1900, t: 0, r: 0, b: 0 });
 });
+
+describe('background colour adjustments', () => {
+  const IMG = 'https://res.cloudinary.com/dczgqqgdp/image/upload/v1/tournaments/assets/bg.webp';
+  it('keeps hue / saturation / lightness away from their defaults, clamped', () => {
+    const { cleanBackground } = load();
+    expect(cleanBackground({ url: IMG, hue: -30, sat: 250, light: 90 })).toMatchObject({ hue: -30, sat: 200, light: 90 });
+    const plain = cleanBackground({ url: IMG, hue: 0, sat: 100, light: 100 })!;
+    expect(plain).not.toHaveProperty('hue');
+    expect(plain).not.toHaveProperty('sat');
+    expect(plain).not.toHaveProperty('light');
+  });
+  it('turns them into a CSS filter, none when unadjusted', () => {
+    const { backgroundFilter } = load();
+    expect(backgroundFilter({ hue: 20, sat: 50, light: 120 })).toBe('hue-rotate(20deg) saturate(50%) brightness(120%)');
+    expect(backgroundFilter({ light: 80 })).toBe('brightness(80%)');
+    expect(backgroundFilter({})).toBeUndefined();
+    expect(backgroundFilter(null)).toBeUndefined();
+  });
+});

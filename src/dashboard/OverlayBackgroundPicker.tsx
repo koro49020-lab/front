@@ -4,9 +4,12 @@
 // your own uploads), or pick one of the tournament's Assets. Same compression
 // as the HUD assets (hudAssets.ts): pictures ≤1920×1080 WebP, videos the
 // first few seconds as compact H.264. Bytes go browser → Cloudinary → OBS.
+// Hue / saturation / lightness are saved with the background and applied
+// where it is shown (a CSS filter), so the uploaded file stays as it is and
+// can be re-tuned at any time, pictures and videos alike.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { cleanBackground, type InfoBackground } from './overlayInfo.ts';
+import { BG_ADJUST_DEFAULTS, cleanAdjust, cleanBackground, type InfoBackground } from './overlayInfo.ts';
 import SceneBackground from './SceneBackground.tsx';
 import AssetThumb from './AssetThumb';
 import {
@@ -22,6 +25,46 @@ const btn: React.CSSProperties = {
 };
 const on: React.CSSProperties = { ...btn, borderColor: '#E11D2E', background: 'rgba(225,29,46,.12)' };
 const note: React.CSSProperties = { fontSize: 11, color: '#93959C', lineHeight: 1.4 };
+
+const ADJUSTERS = [
+  { key: 'hue', label: 'Hue', min: -180, max: 180, unit: '°' },
+  { key: 'sat', label: 'Saturation', min: 0, max: 200, unit: '%' },
+  { key: 'light', label: 'Lightness', min: 0, max: 200, unit: '%' },
+] as const;
+
+/** Hue / saturation / lightness sliders for a background. */
+const ColourAdjust: React.FC<{ value: InfoBackground; onChange: (next: InfoBackground) => void }> = ({ value, onChange }) => {
+  const set = (key: 'hue' | 'sat' | 'light', v: number) => {
+    const { hue, sat, light, ...rest } = value;
+    onChange({ ...rest, ...cleanAdjust({ hue, sat, light, [key]: v }) });
+  };
+  const changed = value.hue !== undefined || value.sat !== undefined || value.light !== undefined;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 420 }}>
+      {ADJUSTERS.map(a => {
+        const v = value[a.key] ?? BG_ADJUST_DEFAULTS[a.key];
+        return (
+          <label key={a.key} style={{ display: 'flex', alignItems: 'center', gap: 8, ...note }}>
+            <span style={{ width: 70, flex: 'none' }}>{a.label}</span>
+            <input
+              type="range" min={a.min} max={a.max} step={1} value={v} style={{ flex: 1, minWidth: 0 }}
+              aria-label={a.label}
+              onChange={e => set(a.key, Number(e.target.value))}
+              onDoubleClick={() => set(a.key, BG_ADJUST_DEFAULTS[a.key])}
+              title="Double-click to reset"
+            />
+            <span style={{ width: 44, textAlign: 'right', color: '#F4F2EE', fontVariantNumeric: 'tabular-nums' }}>{v}{a.unit}</span>
+          </label>
+        );
+      })}
+      {changed && (
+        <div>
+          <button type="button" style={btn} onClick={() => { const { hue, sat, light, ...rest } = value; onChange(rest); }}>Reset colours</button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const OverlayBackgroundPicker: React.FC<{
   value: InfoBackground | null;
@@ -70,7 +113,7 @@ const OverlayBackgroundPicker: React.FC<{
       const stored = await uploadAsset(c, file.name || 'background', c.kind === 'video' ? f => setBusy(`Uploading ${sizes}… ${Math.round(f * 100)} %`) : undefined);
       if (!alive.current) return;
       setDone(`Stored ${sizes}`);
-      onChange({ url: stored.url, kind: stored.kind === 'video' ? 'video' : 'image', w: stored.w, h: stored.h, fit });
+      onChange({ url: stored.url, kind: stored.kind === 'video' ? 'video' : 'image', w: stored.w, h: stored.h, fit, ...cleanAdjust(value) });
     } catch (e) {
       if (alive.current) setError(errText(e));
     } finally {
@@ -81,7 +124,7 @@ const OverlayBackgroundPicker: React.FC<{
   const applyLink = (raw: string) => {
     const url = raw.trim();
     if (!url) return;
-    const b = cleanBackground({ url, fit });
+    const b = cleanBackground({ url, fit, ...cleanAdjust(value) });
     if (!b) {
       setError('Only links of your own uploads work here (res.cloudinary.com/…/image|video/upload/…). For any other picture, download it and upload or paste the file.');
       return;
@@ -145,6 +188,7 @@ const OverlayBackgroundPicker: React.FC<{
           </div>
         </div>
       </div>
+      {value && <ColourAdjust value={value} onChange={onChange} />}
       <input ref={fileRef} type="file" accept={MEDIA_ACCEPT} hidden onChange={e => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
       {busy && <div style={{ ...note, color: '#F4F2EE' }}>{busy}</div>}
       {error && <div style={{ ...note, color: '#F87171' }}>{error}</div>}
@@ -161,7 +205,7 @@ const OverlayBackgroundPicker: React.FC<{
               <button
                 key={a.id} type="button" title={a.label}
                 style={{ position: 'relative', padding: 0, aspectRatio: '16/9', overflow: 'hidden', cursor: 'pointer', background: '#0B0C0E', border: `1px solid ${value?.url === a.url ? '#E11D2E' : '#24262B'}` }}
-                onClick={() => onChange({ url: a.url, kind: assetKind(a), w: a.w, h: a.h, fit })}
+                onClick={() => onChange({ url: a.url, kind: assetKind(a), w: a.w, h: a.h, fit, ...cleanAdjust(value) })}
               >
                 <AssetThumb asset={a} size={160} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                 {assetKind(a) === 'video' && <span style={{ position: 'absolute', left: 3, bottom: 1, fontSize: 10, color: '#fff', textShadow: '0 0 2px #000' }}>▶</span>}

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MatchData, DeadTeamListEntry, toAlertTeam } from '../../shared/hooks/unsortteams';
 import { TeamLogoSvg } from '../../shared/components/TeamLogo';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // the freshly-merged matchData + the ordered deadTeamList (from
 // sortDeadTeamList) down as props. This component's ONLY job is to notice
@@ -161,7 +162,7 @@ const Alerts: React.FC<AlertsProps> = ({ tournament, round, match, matchData, de
                 y={212}
                 width={138}
                 height={162}
-                xlinkHref={player.picUrl || "/def_char.png"}
+                xlinkHref={player.picUrl || characterForPlayer(player)}
                 preserveAspectRatio="xMidYMid slice"
               />
 

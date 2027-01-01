@@ -18,6 +18,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { TeamLogo } from '../shared/components/TeamLogo';
 import { playerPhoto } from '../shared/playerPhoto';
+import { characterFor, isDefaultPhoto } from '../shared/defaultCharacter';
 import { FONT, FONT_HEAD, WHITE, INK, ROW, ROW_ALT, heatLayers, palette, mix, hexA, previewBtn, contextPill, Theme12Palette } from './kit';
 import { cdnImg } from '../shared/cdnImage';
 
@@ -133,9 +134,9 @@ export const ContextPill: React.FC<{ round?: any; match?: any; total?: number | 
 /** A player cut-out (photo with fallback). */
 export const Photo: React.FC<{ url?: string; style?: React.CSSProperties; on?: boolean; delay?: number; dim?: boolean }> = ({ url, style, on = true, delay = 0, dim }) => (
   <motion.img
-    src={playerPhoto(url) || DEF_CHAR}
+    src={playerPhoto(url) || characterFor(url)}
     alt=""
-    onError={(e) => { (e.target as HTMLImageElement).src = DEF_CHAR; }}
+    onError={(e) => { const t = e.target as HTMLImageElement; if (!isDefaultPhoto(t.src)) t.src = characterFor(t.src); }}
     initial={{ opacity: 0, y: 40 }}
     animate={on ? { opacity: 1, y: 0 } : { opacity: 0, y: 40 }}
     transition={{ duration: 0.6, ease: EASE, delay: delay / 1000 }}

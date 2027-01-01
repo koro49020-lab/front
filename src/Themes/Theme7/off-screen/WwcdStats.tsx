@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { isWinningPlacement, computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -1799,7 +1800,7 @@ const WwcdStats: React.FC<WwcdSummaryProps> = ({
                       {/* PLAYER IMAGE */}
 
                       <img
-                        src={playerPhoto(player.picUrl) || '/def_char.avif'}
+                        src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                         alt={player.playerName}
                         className="
                           wwcd-player-image
@@ -2298,7 +2299,7 @@ const WwcdStats: React.FC<WwcdSummaryProps> = ({
                       {/* PLAYER IMAGE */}
 
                       <img
-                        src={playerPhoto(player.picUrl) || '/def_char.avif'}
+                        src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                         alt={player.playerName}
                         className="
                           wwcd-player-image

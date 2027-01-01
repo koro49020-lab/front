@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -132,7 +133,7 @@ const PlayerH2H: React.FC<PlayerH2HProps> = ({ tournament, round, match, matchDa
             className="w-[600px] h-[505px] p-8 flex flex-col items-center justify-center ">
         
            <img
-              src={playerPhoto(first.picUrl) || '/def_char.avif'}
+              src={playerPhoto(first.picUrl) || characterForPlayer(first)}
               alt={first.playerName}
               className="w-[300px] h-[300px] object-cover  top-[100px] absolute z-0"
             />
@@ -164,7 +165,7 @@ const PlayerH2H: React.FC<PlayerH2HProps> = ({ tournament, round, match, matchDa
             className="w-[600px] h-[505px] p-8 flex flex-col items-center justify-center "
           >
             <img
-              src={playerPhoto(second.picUrl) || '/def_char.avif'}
+              src={playerPhoto(second.picUrl) || characterForPlayer(second)}
               alt={second.playerName}
               className="w-[300px] h-[300px] object-cover  top-[100px] absolute z-0"
             />

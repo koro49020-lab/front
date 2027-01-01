@@ -6,7 +6,7 @@
 // it again; if the relay can't answer, the direct CDN link is used instead.
 
 import React, { useEffect, useState } from 'react';
-import type { InfoBackground } from './overlayInfo.ts';
+import { backgroundFilter, type InfoBackground } from './overlayInfo.ts';
 import { relayMedia } from '../Themes/shared/cdnImage';
 
 const SceneBackground: React.FC<{ background: InfoBackground; style?: React.CSSProperties }> = ({ background, style }) => {
@@ -25,6 +25,8 @@ const SceneBackground: React.FC<{ background: InfoBackground; style?: React.CSSP
   const src = attempt === 0 ? cached : (cached !== base && attempt === 1 ? base : `${base}${base.includes('?') ? '&' : '?'}r=${attempt}`);
   const media: React.CSSProperties = {
     position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: background.fit, display: 'block',
+    // Hue / saturation / lightness from the tournament form, applied here (the file is untouched).
+    filter: backgroundFilter(background),
   };
   const onError = () => {
     // A relay miss goes straight to the CDN, without the retry wait.

@@ -1,5 +1,6 @@
 import React from 'react';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -67,7 +68,7 @@ const MapPreview: React.FC<MapPreviewProps> = ({ tournament, round, match, match
               {team.players?.map((player: any) => (
                 <img
                   key={player._id}
-                  src={playerPhoto(player.picUrl) || "/def_char.png"}
+                  src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                   alt={player.playerName}
                   className="object-contain w-[100px] h-[100px] "
                 />
@@ -98,7 +99,7 @@ const MapPreview: React.FC<MapPreviewProps> = ({ tournament, round, match, match
               {team.players?.map((player: any) => (
                 <img
                   key={player._id}
-                  src={playerPhoto(player.picUrl) || "/def_char.png"}
+                  src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                   alt={player.playerName}
                   className="object-contain w-[100px] h-[100px] "
                 />

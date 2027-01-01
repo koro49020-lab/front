@@ -3,6 +3,7 @@ import { MatchData } from '../../shared/hooks/unsortteams';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: SocketManager import removed along with the socket-fetch effects
 // that mirrored matchData into local state. PublicThemeRenderer owns the
 // single socket connection and passes freshly-merged `matchData` (and
@@ -198,7 +199,7 @@ const topPlayers = useMemo(() => {
               style={{ width: "1000px", height: "800px" }}
             >
               <img
-                src={playerPhoto(topPlayer?.picUrl, 'photoLarge') || "/def_char.png"}
+                src={playerPhoto(topPlayer?.picUrl, 'photoLarge') || characterForPlayer(topPlayer)}
                 alt={topPlayer?.playerName || "Player"}
                 style={{ width: "850px", height: "800px"}}
               />

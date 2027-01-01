@@ -213,6 +213,42 @@ export function assetLink(asset: Pick<HudAsset, 'url'>, fit: AssetFit = 'contain
   return `${origin}/asset.html#${params.toString()}`;
 }
 
+/**
+ * OBS browser link for a tournament background: the same asset.html page,
+ * with the background's fit and its colour adjustments (h = hue °, s =
+ * saturation %, l = lightness %; left out at the defaults), so the link looks
+ * like the background behind the overlays.
+ */
+export function backgroundLink(
+  bg: { url: string; fit?: string; hue?: number; sat?: number; light?: number },
+  origin = window.location.origin,
+): string {
+  const params = new URLSearchParams({ u: bg.url });
+  if (bg.fit !== 'contain') params.set('fit', 'cover');
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  if (num(bg.hue) && bg.hue !== 0) params.set('h', String(Math.round(bg.hue as number)));
+  if (num(bg.sat) && bg.sat !== 100) params.set('s', String(Math.round(bg.sat as number)));
+  if (num(bg.light) && bg.light !== 100) params.set('l', String(Math.round(bg.light as number)));
+  return `${origin}/asset.html#${params.toString()}`;
+}
+
+/**
+ * The tournament background made from an asset (the BG tick): same file,
+ * its size and kind; the current background's fit and colour settings are
+ * kept so ticking another asset only swaps the picture.
+ */
+export function backgroundFromAsset<B extends { fit?: 'cover' | 'contain'; hue?: number; sat?: number; light?: number }>(
+  a: Pick<HudAsset, 'url' | 'kind' | 'w' | 'h'>, current?: B | null,
+): { url: string; kind: 'image' | 'video'; w: number; h: number; fit: 'cover' | 'contain'; hue?: number; sat?: number; light?: number } {
+  const out: { url: string; kind: 'image' | 'video'; w: number; h: number; fit: 'cover' | 'contain'; hue?: number; sat?: number; light?: number } = {
+    url: a.url, kind: assetKind(a), w: a.w, h: a.h, fit: current?.fit === 'contain' ? 'contain' : 'cover',
+  };
+  if (current?.hue != null && current.hue !== 0) out.hue = current.hue;
+  if (current?.sat != null && current.sat !== 100) out.sat = current.sat;
+  if (current?.light != null && current.light !== 100) out.light = current.light;
+  return out;
+}
+
 /** A small preview of the stored image (Cloudinary delivery transform; the original is untouched). */
 export function assetThumb(url: string, size = 96): string {
   if (isVideoUrl(url)) return videoPosterUrl(url);

@@ -23,6 +23,7 @@ import {
 import RecalledOverlay from '../../shared/components/RecalledOverlay';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 // Fixed row columns (px). They add up to the panel: 400, or 456 on Rondo
 // where the RECALL column is shown. Header labels use the same numbers.
@@ -478,10 +479,10 @@ const LiveStats: React.FC<LiveStatsProps> = ({
             }}
           >
             <img
-              src={playerPhoto(player.picUrl) || '/def_char.png'}
+              src={playerPhoto(player.picUrl) || characterForPlayer(player)}
               alt={player.playerName}
               className="w-full h-full"
-              onError={e => { (e.target as HTMLImageElement).src = '/def_char.png'; }}
+              onError={e => { (e.target as HTMLImageElement).src = characterForPlayer(player); }}
             />
           </div>
         ))}

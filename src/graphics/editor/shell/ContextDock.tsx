@@ -12,6 +12,14 @@ import { PanelBoundary } from './PanelBoundary.tsx';
 import type { DesignerTab } from './DesignerContext.tsx';
 import { getPanels, usePanels, type PanelSlot, type SelectionInfo } from './slots.ts';
 import type { UiMode } from './uiMode.ts';
+import type { RailStep } from './StepRail.tsx';
+
+// With a StepRail step the tab row is gone: the step picks the tab, and a title says what it is for.
+const STEP_HEAD: Record<RailStep, { title: string; empty: string }> = {
+  design: { title: 'Style', empty: 'Nothing selected: these settings are for the whole design. Click a box to style it.' },
+  data: { title: 'Link data', empty: 'Click a box on the canvas to choose the live data it shows.' },
+  motion: { title: 'Animate', empty: 'Click a box on the canvas to choose when it moves.' },
+};
 
 export const CONTEXT_TABS: ReadonlyArray<{ id: DesignerTab; label: string }> = [
   { id: 'style', label: 'Style' },
@@ -30,9 +38,11 @@ export interface ContextDockProps {
   fallback: Record<DesignerTab, React.ReactNode>;
   /** Version history replaces the tabs while open (▾ ▸ Version history). */
   history: React.ReactNode | null;
+  /** The StepRail step: hides the tab row (the step decides the tab). */
+  step?: RailStep;
 }
 
-export function ContextDock({ hidden, tab, setTab, uiMode, setUiMode, selection, fallback, history }: ContextDockProps) {
+export function ContextDock({ hidden, tab, setTab, uiMode, setUiMode, selection, fallback, history, step }: ContextDockProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const registered = usePanels({ dock: 'right', tab });
   const visible = registered.filter((s) => (uiMode === 'pro' || s.mode === 'simple') && (!s.appliesTo || s.appliesTo(selection)));
@@ -46,6 +56,12 @@ export function ContextDock({ hidden, tab, setTab, uiMode, setUiMode, selection,
         <div className="min-h-0 flex-1 overflow-y-auto"><PanelBoundary name="History">{history}</PanelBoundary></div>
       ) : (
         <>
+          {step ? (
+            <div className="shrink-0 border-b border-white/10 px-3 py-2" data-testid={`right-step-${step}`}>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-100">{STEP_HEAD[step].title}</div>
+              {selection.kind === 'none' && <div className="mt-1 text-[11px] leading-snug text-slate-400" data-testid="right-step-empty">{STEP_HEAD[step].empty}</div>}
+            </div>
+          ) : (
           <div className="flex shrink-0 border-b border-white/10" role="tablist" aria-label="Edit">
             {CONTEXT_TABS.map((t) => (
               <button
@@ -62,6 +78,7 @@ export function ContextDock({ hidden, tab, setTab, uiMode, setUiMode, selection,
               </button>
             ))}
           </div>
+          )}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {registered.length === 0 ? (
               <PanelBoundary name={tab}>{fallback[tab]}</PanelBoundary>

@@ -3,6 +3,7 @@ import { pickStandingTeam } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* THEME8 "WHITE LABEL" — 2ND RUNNER-UP.
    Same template as Champions.tsx (card wipes, info card, podium, rising
@@ -905,7 +906,7 @@ const RosterCard: React.FC<{
                 {tag}
               </div>
               <img
-                src={playerPhoto(player.picUrl, 'photoLarge') || DEF_PLAYER}
+                src={playerPhoto(player.picUrl, 'photoLarge') || characterForPlayer(player)}
                 alt={player.playerName}
                 style={{
                   position: 'absolute',

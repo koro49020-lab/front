@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState, useRef, useId, create
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // freshly-merged `matchData` down as a prop — the winner is derived from it
 // with computeMatchStandings(...).filter(t => t.wwcd), exactly as before.
@@ -675,7 +676,7 @@ const ArchStage: React.FC<{ team: Team; players: Player[]; mvpId: string | null;
                   return (
                     <img
                       key={p._id || i}
-                      src={playerPhoto(p.picUrl) || '/def_char.avif'}
+                      src={playerPhoto(p.picUrl) || characterForPlayer(p)}
                       alt={p.playerName}
                       style={{
                         position: 'absolute',
@@ -692,7 +693,7 @@ const ArchStage: React.FC<{ team: Team; players: Player[]; mvpId: string | null;
                         transition: `transform 700ms cubic-bezier(.2,.8,.2,1) ${i * 120}ms, opacity 300ms linear ${i * 120}ms`,
                       }}
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/def_char.avif';
+                        (e.target as HTMLImageElement).src = characterForPlayer(p);
                       }}
                     />
                   );

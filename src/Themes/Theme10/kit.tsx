@@ -13,6 +13,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TeamLogo } from '../shared/components/TeamLogo';
 import { playerPhoto } from '../shared/playerPhoto.ts';
+import { characterFor, isDefaultPhoto } from '../shared/defaultCharacter';
 import {
   FONT, MIN_TEXT, DEF_CHAR, DEF_LOGO, Squeeze, FitText, fit, TEXT_SHADOW, SlantLayer, SlantContent,
   useThreeStep, WIPE_MS, EASE, PreviewButton, type Palette,
@@ -151,10 +152,10 @@ export function Photo({ url, dim = 0.85, style, on = true, delay = 0, grey = fal
   return (
     <div style={{ position: 'relative', overflow: 'hidden', ...style }}>
       <img
-        src={playerPhoto(url) || DEF_CHAR}
+        src={playerPhoto(url) || characterFor(url)}
         alt=""
         decoding="async"
-        onError={(e) => { (e.target as HTMLImageElement).src = DEF_CHAR; }}
+        onError={(e) => { const t = e.target as HTMLImageElement; if (!isDefaultPhoto(t.src)) t.src = characterFor(t.src); }}
         style={{
           position: 'absolute', left: 0, bottom: 0, width: '100%', height: '100%', objectFit: fit, objectPosition: fit === 'contain' ? 'bottom center' : 'top center',
           filter: grey ? 'grayscale(1) brightness(.6)' : 'none',

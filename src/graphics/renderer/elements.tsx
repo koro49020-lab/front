@@ -467,7 +467,8 @@ const MapEl: React.FC<LeafProps> = ({ el, style, assetBase, scope }) => {
         {failed !== src && <img src={src} alt="" draggable={false} onError={() => setFailed(src)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />}
         {m.showZone !== false && zone.known && (
           <svg viewBox="0 0 1000 1000" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
-            <path fillRule="evenodd" fill="rgba(40,110,255,0.28)" d={'M0,0 H1000 V1000 H0 Z M ' + (zone.x * 1000 - r) + ',' + zone.y * 1000 + ' a ' + r + ',' + r + ' 0 1,0 ' + r * 2 + ',0 a ' + r + ',' + r + ' 0 1,0 ' + -r * 2 + ',0 Z'} />
+            {/* No blue area in phase 1: only from phase 2, outside the closed zone. */}
+            {zone.index >= 2 && <path fillRule="evenodd" fill="rgba(40,110,255,0.28)" d={'M0,0 H1000 V1000 H0 Z M ' + (zone.x * 1000 - r) + ',' + zone.y * 1000 + ' a ' + r + ',' + r + ' 0 1,0 ' + r * 2 + ',0 a ' + r + ',' + r + ' 0 1,0 ' + -r * 2 + ',0 Z'} />}
             <circle cx={zone.x * 1000} cy={zone.y * 1000} r={r} fill="none" stroke="#3fa9ff" strokeWidth={3 / zoom + 1} />
             {zone.hasNext && <circle cx={zone.nextX * 1000} cy={zone.nextY * 1000} r={zone.nextR * 1000} fill="none" stroke="#ffffff" strokeWidth={3 / zoom + 1} strokeDasharray="12 10" />}
           </svg>

@@ -3,6 +3,7 @@ import { isPlayerDead } from '../../shared/hooks/unsortteams';
 import { useLiveKillFeed } from '../../shared/hooks/liveKillFeed';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: SocketManager import removed, along with the six manual socket
 // event handlers and the localMatchData mirror they wrote into.
 // PublicThemeRenderer owns the single socket connection, listens to
@@ -154,7 +155,7 @@ const LiveFrags: React.FC<LiveFragsProps> = ({ tournament, round, match, matchDa
                 {/* Player Avatar */}
                 <div className="w-[100px] h-[100px] ">
                   <img
-                    src={playerPhoto(player.picUrl) || './def_char.png'}
+                    src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                     alt={player.playerName}
                     className="w-full h-full "
                   />

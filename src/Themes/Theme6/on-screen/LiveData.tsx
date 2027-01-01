@@ -22,6 +22,7 @@ import {
 } from '../../shared/components/liveRowFx';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 // Fixed row columns (px), adding up to the 400 px panel. On Rondo the
 // alive column gives the RECALL column its room. Header uses the same numbers.
@@ -457,10 +458,10 @@ const LiveData: React.FC<LiveStatsProps> = ({
             }}
           >
             <img
-              src={playerPhoto(player.picUrl) || '/def_char.png'}
+              src={playerPhoto(player.picUrl) || characterForPlayer(player)}
               alt={player.playerName}
               className="w-full h-full"
-              onError={e => { (e.target as HTMLImageElement).src = '/def_char.png'; }}
+              onError={e => { (e.target as HTMLImageElement).src = characterForPlayer(player); }}
             />
           </div>
         ))}

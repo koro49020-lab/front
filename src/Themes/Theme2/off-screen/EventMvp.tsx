@@ -4,6 +4,7 @@ import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 // NOTE: no own fetch – PublicThemeRenderer passes overallData / matchDatas down.
 
 interface Tournament {
@@ -68,7 +69,7 @@ const DEFAULT_CHAR = '/def_char.avif';
 
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 const withAlpha = (color: string, alpha: number) => {
@@ -267,7 +268,7 @@ const EventMvp: React.FC<EventMvpProps> = ({ tournament, round, matchDatas = [] 
         transition={{ delay: 0.35, duration: 0.8, ease }}
       >
         <img
-          src={playerPhoto(mvp.picUrl, 'photoLarge')?.trim() || DEFAULT_CHAR}
+          src={playerPhoto(mvp.picUrl, 'photoLarge')?.trim() || characterForPlayer(mvp)}
           onError={onPicError}
           alt=""
           className="object-contain object-bottom w-full h-full"

@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { buildOverallStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* THEME8 "WHITE LABEL" — Highlight Points (overall standings, left corner).
    Data preserved: buildOverallStandings(matchDatas, overallData) → rows with
@@ -391,7 +392,7 @@ const LeaderCard: React.FC<{ team: StandingTeam; primary: string; secondary: str
                 }}
               >
                 <img
-                  src={playerPhoto(p.picUrl) || DEF_PLAYER}
+                  src={playerPhoto(p.picUrl) || characterForPlayer(p)}
                   alt={p.playerName}
                   style={{ width: pw, height: LEAD_PHOTO_H - 6, maxWidth: 'none', objectFit: 'cover', objectPosition: 'center top', display: 'block' }}
                 />

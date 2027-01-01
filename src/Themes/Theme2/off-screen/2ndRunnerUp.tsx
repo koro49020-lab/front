@@ -5,6 +5,7 @@ import { TeamLogo } from '../../shared/components/TeamLogo';
 import { useLocalTeamThrowables, ThrowableKind } from '../../shared/hooks/useLocalTeamThrowables';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 // NOTE: no own fetch – PublicThemeRenderer passes `overallData` down.
 
 interface Tournament {
@@ -72,7 +73,7 @@ const DEFAULT_CHAR = '/def_char.avif';
 /** Swap a broken / empty player pic for the default render (once). */
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 const withAlpha = (color: string, alpha: number) => {
@@ -362,7 +363,7 @@ const SecondRunnerUp: React.FC<RunnerUpProps> = ({ tournament, round, overallDat
               transition={{ delay: 0.5 + i * 0.15, duration: 0.6, ease: [0.2, 0.9, 0.25, 1] }}
             >
               <img
-                src={playerPhoto(p.picUrl, 'photoLarge')?.trim() || DEFAULT_CHAR}
+                src={playerPhoto(p.picUrl, 'photoLarge')?.trim() || characterForPlayer(p)}
                 onError={onPicError}
                 alt=""
                 className="object-contain object-bottom w-full"

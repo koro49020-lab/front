@@ -287,7 +287,11 @@ export const FloatingScheduleControls: React.FC<{
   anchorRef: React.RefObject<HTMLElement | null>;
   primary?: string;
   children?: React.ReactNode;
-}> = ({ anchorRef, primary = '#E11D2E', children }) => {
+  /** false = no W×H boxes (a layout with a fixed size). */
+  showSize?: boolean;
+  /** Small caption at the left. */
+  caption?: string;
+}> = ({ anchorRef, primary = '#E11D2E', children, showSize = true, caption = 'SCHEDULE' }) => {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(controlsAllowed()), []);
   const [pos, setPos] = useState({ top: STAGE_H + 12, left: 0 });
@@ -315,15 +319,15 @@ export const FloatingScheduleControls: React.FC<{
     <div
       style={{
         position: 'absolute', top: pos.top, left: pos.left, zIndex: 2147483647,
-        display: 'flex', alignItems: 'center', gap: 4, padding: 4,
+        display: 'flex', alignItems: 'center', flexWrap: 'wrap', maxWidth: 1900, gap: 4, padding: 4,
         background: 'rgba(11,13,18,0.92)', border: '1px solid rgba(255,255,255,0.18)', borderRadius: 10,
         boxShadow: '0 6px 20px rgba(0,0,0,0.4)',
       }}
       title="Schedule controls — below the 1080 frame, so they are not captured on stream."
     >
-      <span style={{ font: '600 12px system-ui, sans-serif', color: 'rgba(255,255,255,0.6)', padding: '0 8px' }}>SCHEDULE</span>
+      <span style={{ font: '600 12px system-ui, sans-serif', color: 'rgba(255,255,255,0.6)', padding: '0 8px' }}>{caption}</span>
       {children}
-      <ScheduleSizeInputs primary={primary} />
+      {showSize && <ScheduleSizeInputs primary={primary} />}
     </div>,
     document.body
   );

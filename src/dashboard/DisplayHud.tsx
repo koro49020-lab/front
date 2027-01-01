@@ -13,6 +13,7 @@ import { rankingPageCount, type RankingView } from '../Themes/shared/hooks/ranki
 import { useAllowedThemes } from './useAllowedThemes.ts';
 import ObsScenesModal, { type ObsPickGroup } from './ObsScenesModal.tsx';
 import AssetsGroup from './AssetsGroup.tsx';
+import CrawlerGroup from './CrawlerGroup.tsx';
 import LogoEffectPreview from './LogoEffectPreview.tsx';
 import { LOGO_EFFECTS, DEFAULT_LOGO_EFFECT, logoEffectOf, type LogoEffect } from '../Themes/shared/logoEffects.ts';
 import InfoSceneEditor, { type SceneDraft } from './InfoSceneEditor.tsx';
@@ -349,7 +350,7 @@ export type InfoRotationDraft = SceneDraft;
 export interface InfoRotationActive { count: number; intervalSec: number; shuffle: boolean }
 const fmtSecs = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}` : `${s}s`);
 
-const InfoTile = memo(({ groups, value, onChange, onOpen, onCopy, copied, error, rotation, onRotation }: {
+const InfoTile = memo(({ groups, value, onChange, onOpen, onCopy, copied, error, rotation, onRotation, active, activeBusy, onActive }: {
   groups: InfoOptionGroup[];
   value: string;
   onChange: (value: string) => void;
@@ -359,9 +360,25 @@ const InfoTile = memo(({ groups, value, onChange, onOpen, onCopy, copied, error,
   error: string | null;
   rotation: InfoRotationActive | null;
   onRotation?: () => void;
+  /** Auto-result in use: the desktop Show Flow switches match only after it has shown everything. */
+  active: boolean;
+  activeBusy: boolean;
+  onActive: () => void;
 }) => (
   <div className="hd-tile" onClick={onOpen} title="Open the Auto-result link (what its Scene plays)">
     <span className="hd-tile-label">Auto-result</span>
+    <button
+      type="button"
+      className={`hd-rot-btn ${active ? 'on' : ''}`}
+      disabled={activeBusy}
+      aria-pressed={active}
+      title={active
+        ? 'Active: Auto-result is in use. After a game, the desktop Show Flow switches to the next match once the Auto-result has shown every overlay and page of its Scene. Click to turn off.'
+        : 'Not active: Auto-result is not in use, and the match is never switched automatically. Click to mark it in use.'}
+      onClick={e => { e.stopPropagation(); onActive(); }}
+    >
+      {active ? '● ACTIVE' : '○ OFF'}
+    </button>
     {onRotation && (
       <button
         type="button"
@@ -679,11 +696,13 @@ const DisplayHud: React.FC = () => {
   const [logoFlagSecsDraft, setLogoFlagSecsDraft] = useState('5');
   // How the logo and the flag change into each other (same list as the tournament logo GIF).
   const [logoFlagEffect, setLogoFlagEffect] = useState<LogoEffect>(DEFAULT_LOGO_EFFECT);
-  // #1 STATS (LiveStats) + HIGHLIGHT mode (HighlightSchedule), same stored setting.
+  // #1 STATS (LiveStats), stored with SWITCH FLAGS. (The HighlightSchedule MVP / STATS switch
+  // lives in that overlay's own controller now, below its 1080 frame.)
   const [topStatsOn, setTopStatsOn] = useState(false);
-  const [highlightMode, setHighlightMode] = useState<'mvp' | 'stats'>('mvp');
   // The Info link's rotation as the server holds it (null = single view).
   const [infoRotation, setInfoRotation] = useState<InfoRotationActive | null>(null);
+  const [autoResultActive, setAutoResultActive] = useState(false);
+  const [autoResultBusy, setAutoResultBusy] = useState(false);
   // The Info link's background + single-pick placements, and the playing
   // rotation's items (their placements), as the server holds them.
   const [infoScene, setInfoScene] = useState<InfoScene>({ background: null, layouts: {} });
@@ -707,11 +726,11 @@ const DisplayHud: React.FC = () => {
     }
     if (data?.logoFlag) {
       setTopStatsOn(data.logoFlag.topStats === true);
-      setHighlightMode(data.logoFlag.highlight === 'stats' ? 'stats' : 'mvp');
       setLogoFlagEffect(logoEffectOf(data.logoFlag.effect));
     }
     const lfSecs = Math.round(Number(data?.logoFlag?.seconds));
     if (Number.isFinite(lfSecs) && lfSecs >= 1 && lfSecs <= 60) { setLogoFlagSecs(lfSecs); setLogoFlagSecsDraft(String(lfSecs)); }
+    if (typeof data?.autoResultActive === 'boolean') setAutoResultActive(data.autoResultActive);
     const rot = data?.overlayInfo?.rotation;
     setInfoRotation(rot && Array.isArray(rot.items) && rot.items.length >= 2
       ? { count: rot.items.length, intervalSec: Number(rot.intervalSec) || 0, shuffle: rot.shuffle === true }
@@ -719,6 +738,18 @@ const DisplayHud: React.FC = () => {
     if (data?.overlayInfo) {
       setInfoScene(cleanScene(data.overlayInfo.scene));
       setServerRotationItems(rot && Array.isArray(rot.items) ? rot.items : []);
+      // The saved Auto-result loop (kept on the server until a different one
+      // is saved): the editor opens on it on any PC, playing or not.
+      const loop = data.overlayInfo.loop;
+      if (loop && Array.isArray(loop.picks) && loop.picks.length >= 2) {
+        const draft = {
+          picks: loop.picks.map((p: any) => ({ pick: String(p.pick), theme: p.theme ?? null, layout: p.layout ?? null })),
+          shuffle: loop.shuffle === true,
+          intervalSec: Number(loop.intervalSec) || 120,
+        };
+        setRotationDraft(draft);
+        try { localStorage.setItem('hudInfoRotation', JSON.stringify(draft)); } catch {}
+      }
     }
   }, []);
 
@@ -1136,7 +1167,7 @@ const DisplayHud: React.FC = () => {
     }
   }, [logoFlagMode]);
 
-  // #1 STATS (LiveStats) and HIGHLIGHT (HighlightSchedule) ride the same
+  // #1 STATS (LiveStats) rides the same
   // stored setting + push as SWITCH FLAGS (overlaySync.controller.js setLogoFlag).
   const toggleTopStats = useCallback(async () => {
     const next = !topStatsOn;
@@ -1151,21 +1182,6 @@ const DisplayHud: React.FC = () => {
       setLogoFlagBusy(false);
     }
   }, [topStatsOn]);
-
-  const toggleHighlightMode = useCallback(async () => {
-    const prev = highlightMode;
-    const next = prev === 'mvp' ? 'stats' : 'mvp';
-    setLogoFlagBusy(true);
-    setHighlightMode(next);
-    try {
-      await api.put('/overlay-sync/logo-flag', { highlight: next });
-    } catch {
-      setHighlightMode(prev);
-      alert('Failed to switch the highlight mode. Please try again.');
-    } finally {
-      setLogoFlagBusy(false);
-    }
-  }, [highlightMode]);
 
   // SWITCH FLAGS EFFECT: stored + pushed like the mode (logoFlagSwitch.ts plays it).
   const pickLogoFlagEffect = useCallback(async (next: LogoEffect) => {
@@ -1529,10 +1545,31 @@ const DisplayHud: React.FC = () => {
 
   const [infoError, setInfoError] = useState<string | null>(null);
 
+  // Auto-result "Active" (overlaySync.controller.js setAutoResultActive).
+  const toggleAutoResultActive = useCallback(async () => {
+    const next = !autoResultActive;
+    setAutoResultBusy(true);
+    setAutoResultActive(next);
+    setInfoError(null);
+    try {
+      const r = await api.put('/overlay-sync/auto-result-active', { active: next });
+      setAutoResultActive(r.data?.autoResultActive === true);
+    } catch (err: any) {
+      setAutoResultActive(!next);
+      setInfoError(err?.response?.status === 404
+        ? 'The server does not know the Auto-result Active button yet (404) — redeploy the backend.'
+        : 'Could not change Auto-result Active. Nothing was changed.');
+    } finally {
+      setAutoResultBusy(false);
+    }
+  }, [autoResultActive]);
+
   // Built-in themes: tells the ONE Info link (overlayInfo.ts) what to show,
   // and holds the ranking page for a ranking pick. Every Info overlay open on
   // this round (or the permanent-link round) switches at once.
-  const pushInfoPick = useCallback((pick: string): Promise<void> | undefined => {
+  // clearLoop: the Scene editor saved a single overlay, so the saved loop goes
+  // too. Every other pick (the dropdown, Stop rotation) keeps the saved loop.
+  const pushInfoPick = useCallback((pick: string, clearLoop = false): Promise<void> | undefined => {
     const target = resolveInfoPick(pick);
     if (!target || !builtInTheme || !pagerTournamentId || !pagerRoundId) return;
     setInfoError(null);
@@ -1544,7 +1581,15 @@ const DisplayHud: React.FC = () => {
     }
     return api.post('/overlay-sync/info', {
       tournamentId: pagerTournamentId, roundId: pagerRoundId, view: target.renderView, theme: builtInTheme, page: rank ? rank.page : null,
-    }).then(() => { setInfoRotation(null); setServerRotationItems([]); }).catch(err => {
+      ...(clearLoop ? { loop: null } : {}),
+    }).then(() => {
+      setInfoRotation(null);
+      setServerRotationItems([]);
+      if (clearLoop) {
+        setRotationDraft(d => ({ ...d, picks: [] }));
+        try { localStorage.removeItem('hudInfoRotation'); } catch {}
+      }
+    }).catch(err => {
       const status = err?.response?.status;
       setInfoError(status === 404
         ? 'The server does not know the Auto-result link yet (404) — redeploy the backend.'
@@ -1582,6 +1627,12 @@ const DisplayHud: React.FC = () => {
       await api.post('/overlay-sync/info', {
         tournamentId: pagerTournamentId, roundId: pagerRoundId, view: items[0].view, theme: builtInTheme, page: null,
         rotation: { items, shuffle: draft.shuffle, intervalSec: draft.intervalSec },
+        // Kept on the server until a different loop is saved.
+        loop: {
+          picks: draft.picks.map(p => ({ pick: p.pick, theme: p.theme, layout: p.layout || null })),
+          shuffle: draft.shuffle,
+          intervalSec: draft.intervalSec,
+        },
       });
       setInfoRotation({ count: items.length, intervalSec: draft.intervalSec, shuffle: draft.shuffle });
       setServerRotationItems(items);
@@ -1628,7 +1679,7 @@ const DisplayHud: React.FC = () => {
     } else if (single && singleTarget) {
       setInfoPickRaw(single.pick);
       try { localStorage.setItem('hudInfoPick', single.pick); } catch {}
-      await pushInfoPick(single.pick);
+      await pushInfoPick(single.pick, true);
     }
     setRotationSaving(false);
     if (ok) setRotationOpen(false);
@@ -1669,6 +1720,22 @@ const DisplayHud: React.FC = () => {
     })();
   }, [infoScene, infoBgTournament, pagerRoundId]);
 
+  // The pick (dropdown value) of a stored rotation item {view, page}.
+  const pickOfItem = (it: { view?: string; page?: number | null }): string => {
+    if (!it?.view) return '';
+    if (it.view === 'OverAllData' || it.view === 'MatchData') {
+      const want = `rank:${it.view}:${it.page === null || it.page === undefined ? 'auto' : it.page}`;
+      if (infoGroups.some(g => g.options.some(o => o.value === want))) return want;
+    }
+    for (const g of infoGroups) {
+      for (const o of g.options) {
+        const t = resolveInfoPick(o.value);
+        if (t && t.renderView === it.view && !t.rank) return o.value;
+      }
+    }
+    return '';
+  };
+
   // What the editor opens on: the playing rotation (with the placements the
   // server holds for it), else the single pick with its view's placement.
   const sceneInitial = useMemo<InfoRotationDraft>(() => {
@@ -1681,6 +1748,17 @@ const DisplayHud: React.FC = () => {
           return { ...p, layout: fromServer || p.layout || null };
         }),
       };
+    }
+    // A saved loop that is not playing (a single overlay or Stop rotation):
+    // the editor still opens on it; saving starts it again.
+    if (rotationDraft.picks.length >= 2) return rotationDraft;
+    // A rotation saved before loops were stored: rebuild the picks from it.
+    if (infoRotation && serverRotationItems.length >= 2) {
+      const picks = serverRotationItems.map((it: any) => ({
+        pick: pickOfItem(it), theme: it.theme ?? null,
+        layout: cleanScene({ layouts: { v: it.layout } }).layouts.v || null,
+      })).filter(p => !!p.pick);
+      if (picks.length >= 2) return { ...rotationDraft, picks, intervalSec: infoRotation.intervalSec || rotationDraft.intervalSec, shuffle: infoRotation.shuffle };
     }
     const t = resolveInfoPick(infoPick);
     return {
@@ -1726,10 +1804,17 @@ const DisplayHud: React.FC = () => {
 
   // The scene editor's live preview: the pick's own overlay link in the theme
   // given, with no result controller under it.
-  const scenePreviewUrl = (pick: string, theme: string | null): string | null => {
+  // matchId given: that match of the round picked on this page, fixed (no
+  // followSelected), only to place the overlay. It reads that match's data and
+  // changes nothing: not the live match, not what the Auto-result link shows.
+  const scenePreviewUrl = (pick: string, theme: string | null, pinnedMatch: string | null = null): string | null => {
     const t = resolveInfoPick(pick);
     const th = theme || builtInTheme;
     if (!t || !th) return null;
+    if (pinnedMatch && tournamentId && roundId) {
+      const q = `view=${encodeURIComponent(t.renderView)}&theme=${encodeURIComponent(th)}&controls=0`;
+      return overlayUrl(`/public/tournament/${tournamentId}/round/${roundId}/match/${pinnedMatch}?${q}`);
+    }
     const query = `view=${encodeURIComponent(t.renderView)}&theme=${encodeURIComponent(th)}&followSelected=true&controls=0`;
     if (permanentOn) return overlayUrl(`/public/live/${syncKey}?${query}`);
     const matchId = liveMatchId || schedMatchIds[0];
@@ -2109,15 +2194,6 @@ const DisplayHud: React.FC = () => {
                           <span className="hd-switch-track"><span className="hd-switch-knob" /></span>
                           #1 STATS
                         </button>
-                        <button
-                          type="button"
-                          className="hd-switch on"
-                          onClick={toggleHighlightMode}
-                          disabled={logoFlagBusy}
-                          title="HighlightSchedule: what a played match card shows — the match MVP or the WWCD team's stats"
-                        >
-                          HIGHLIGHT: {highlightMode === 'mvp' ? 'MVP' : 'STATS'}
-                        </button>
                         <label
                           className="hd-switch"
                           style={{ gap: 6, cursor: 'default', opacity: logoFlagMode === 'switch' ? 1 : 0.5 }}
@@ -2216,12 +2292,17 @@ const DisplayHud: React.FC = () => {
                               error={infoError}
                               rotation={builtInTheme ? infoRotation : null}
                               onRotation={builtInTheme ? () => { setRotationError(null); setRotationOpen(true); } : undefined}
+                              active={autoResultActive}
+                              activeBusy={autoResultBusy}
+                              onActive={() => void toggleAutoResultActive()}
                             />
                           )}
                         />
                       )}
                       {/* Labelled pictures of this tournament, each an OBS browser link (AssetsGroup.tsx). */}
                       {tournamentId && <AssetsGroup key={tournamentId} tournamentId={tournamentId} />}
+                      {/* Gold corner tapes with the tournament name crawling (public/crawler.html). */}
+                      {tournamentId && <CrawlerGroup tournamentName={selectedTournamentName} />}
                     </div>
                   )}
                 </div>
@@ -2243,6 +2324,10 @@ const DisplayHud: React.FC = () => {
           error={rotationError}
           tournamentId={tournamentId || ''}
           previewUrl={scenePreviewUrl}
+          previewMatches={matches.map(m => ({ id: m._id, label: `Match ${m.matchNo ?? m._matchNo ?? '?'}${m.matchName ? ` · ${m.matchName}` : ''}` }))}
+          liveMatchId={liveMatchId}
+          roundKey={roundKey || ''}
+          loopStored={rotationDraft.picks.length >= 2 && !infoRotation}
           onSave={saveScene}
           controllerUrl={infoLink() ? `${infoLink()}&controls=1` : null}
           onStop={() => { pushInfoPick(infoPick); setRotationOpen(false); }}

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { pickStandingTeam } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: api import and the overallData REST fetch removed —
 // PublicThemeRenderer now does the one shared fetch and passes overallData
 // down as a prop. matchData is NOT passed for this view, so the
@@ -159,7 +160,7 @@ const FirstRunnerUp: React.FC<FirstRunnerUpProps> = ({ tournament, round, overal
             transition={{ duration: 0.6 }}
           >
             <img
-              src={playerPhoto(player.picUrl, 'photoLarge') || '/def_char.png'}
+              src={playerPhoto(player.picUrl, 'photoLarge') || characterForPlayer(player)}
               alt={player.playerName}
               className="w-[620px] h-[420px] object-cover    top-[16px] "
             />

@@ -37,6 +37,8 @@ export interface ShellTestBarProps {
   selectedCount: number;
   elementCount: number;
   publishedRev: number | null | undefined;
+  /** Design step: only the chips (selection, zoom); the test controls belong to Link data / Animate. */
+  compact?: boolean;
 }
 
 /**
@@ -49,7 +51,7 @@ export function ShellTestBar(p: ShellTestBarProps) {
   return (
     <div className="flex shrink-0 items-stretch border-t border-white/10 bg-neutral-900" data-testid="test-bar">
       <div className="min-w-0 flex-1 [&>[data-testid=test-dock]]:border-t-0">
-        <TestDockSlot pro={p.uiMode === 'pro'} />
+        {p.compact ? <div className="px-3 py-1.5 text-[11px] text-slate-500">Test with data and events in the next steps.</div> : <TestDockSlot pro={p.uiMode === 'pro'} />}
       </div>
       <div className="flex shrink-0 items-center gap-2 px-3 text-[11px] text-slate-400">
         <span
@@ -82,7 +84,7 @@ export interface NewBottomDockProps {
   testFallback: React.ReactNode;
 }
 
-export function NewBottomDock({ uiMode, timelineOpen, timelineFallback, testFallback }: NewBottomDockProps) {
+export function NewBottomDock({ uiMode, step, timelineOpen, timelineFallback, testFallback }: NewBottomDockProps) {
   const timeline = usePanels({ dock: 'bottom', step: 'motion', uiMode }).filter((s) => s.step === 'motion');
   const test = usePanels({ dock: 'bottom', uiMode }).filter((s) => s.step === 'all');
   const render = (list: typeof test) => list.map((slot) => (
@@ -91,7 +93,7 @@ export function NewBottomDock({ uiMode, timelineOpen, timelineFallback, testFall
   return (
     <>
       {uiMode === 'pro' && timelineOpen && (timeline.length ? <div className="shrink-0 border-t border-white/10">{render(timeline)}</div> : timelineFallback)}
-      {test.length ? <div className="shrink-0" data-testid="test-bar-slots">{render(test)}</div> : testFallback}
+      {test.length && step !== 'design' ? <div className="shrink-0" data-testid="test-bar-slots">{render(test)}</div> : testFallback}
     </>
   );
 }

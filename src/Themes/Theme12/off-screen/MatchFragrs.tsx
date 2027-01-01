@@ -6,6 +6,7 @@ import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { apiOn } from '../kit';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // freshly-merged `matchData` down as a prop. The top-5 list is the shared
 // single-match Fragger Score (buildFraggerPool + computeFraggerScores +
@@ -623,7 +624,7 @@ const FraggerCard: React.FC<{ p: Fragger; rank: number; run: number }> = ({ p, r
               </div>
               <div style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-end' }}>
                 <img
-                  src={playerPhoto(p.picUrl) || '/def_char.avif'}
+                  src={playerPhoto(p.picUrl) || characterForPlayer(p)}
                   alt={p.playerName}
                   style={{
                     display: 'block',
@@ -638,7 +639,7 @@ const FraggerCard: React.FC<{ p: Fragger; rank: number; run: number }> = ({ p, r
                     transition: 'transform 980ms cubic-bezier(.2,.8,.2,1), opacity 420ms linear',
                   }}
                   onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/def_char.avif';
+                    (e.target as HTMLImageElement).src = characterForPlayer(p);
                   }}
                 />
               </div>

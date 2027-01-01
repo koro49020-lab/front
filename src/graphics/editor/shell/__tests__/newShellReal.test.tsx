@@ -76,21 +76,18 @@ test('real registrations: every step and tab, Simple and Pro, with a layer selec
   fireEvent.click(within(screen.getByTestId('add-dock')).getByText('Title'));
   for (const mode of ['simple', 'pro'] as const) {
     act(() => setUiMode(mode));
-    for (const step of ['template', 'design', 'data', 'motion', 'publish']) {
+    for (const step of ['design', 'data', 'motion']) {
       fireEvent.click(rail.querySelector(`[data-step="${step}"]`)!);
-    }
-    for (const tab of ['style', 'data', 'motion']) {
-      fireEvent.click(screen.getByTestId(`right-tab-${tab}`));
       const more = screen.queryByTestId('context-more');
       if (more) fireEvent.click(more);
       expect(crashed()).toEqual([]);
     }
   }
   expect(document.querySelector('[data-panel="motion.rules"]')).not.toBeNull(); // MARK's real registration, not the fallback
-  fireEvent.click(screen.getByTestId('right-tab-data'));
+  expect(screen.getByTestId('test-dock')).toBeInTheDocument(); // Animate step: the full test bar
+  fireEvent.click(rail.querySelector('[data-step="data"]')!);
   expect(document.querySelectorAll('[data-panel^="data."]').length).toBeGreaterThan(0); // ULTRON's
-  fireEvent.click(screen.getByTestId('right-tab-style'));
+  fireEvent.click(rail.querySelector('[data-step="design"]')!);
   expect(document.querySelectorAll('[data-panel]').length).toBeGreaterThan(0); // FRIDAY's (or fallback Inspector if none yet)
-  expect(screen.getByTestId('test-dock')).toBeInTheDocument();
   expect(document.querySelector('[data-shell="new"]')).not.toBeNull();
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { isDefaultPhoto } from '../../shared/defaultCharacter';
 
 interface Player {
   uId: string;
@@ -49,7 +50,7 @@ const PlayerSwitch: React.FC<PlayerSwitchProps> = ({ match, matchData, loading, 
   const validTeams = matchData.teams
     .map(team => ({
       ...team,
-      players: team.players.filter(p => p.picUrl && p.picUrl.trim() !== '' && p.picUrl !== '/def_char.png'),
+      players: team.players.filter(p => p.picUrl && p.picUrl.trim() !== '' && !isDefaultPhoto(p.picUrl)),
     }))
     .filter(team => team.players.length > 0);
 
@@ -133,7 +134,7 @@ const PlayerSwitch: React.FC<PlayerSwitchProps> = ({ match, matchData, loading, 
       return undefined;
     }
     // Skip default player image
-    if (!player.picUrl || player.picUrl === '/def_char.png') {
+    if (!player.picUrl || isDefaultPhoto(player.picUrl)) {
       return undefined;
     }
     return player.picUrl;

@@ -3,6 +3,7 @@ import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
 import { cdnImg } from '../../shared/cdnImage';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* THEME8 "WHITE LABEL" — Overall Fraggers ("ROAD TO MVP").
    Data preserved: top 4 by the shared Fragger Score pooled from matchDatas
@@ -501,7 +502,7 @@ const PlayerCard: React.FC<{ player: FraggerRow; index: number; primary: string;
               <div style={{ position: 'absolute', right: 10, top: 0, fontSize: 210, lineHeight: 0.85, color: INK, opacity: 0.07 }}>{rankLabel}</div>
               {/* player — fitted by height so the head is never cropped */}
               <img
-                src={playerPhoto(player.picUrl) || DEFAULT_CHAR}
+                src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                 alt=""
                 style={{
                   position: 'absolute',

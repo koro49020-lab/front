@@ -114,8 +114,6 @@ const NO_ZONE: LocalZone = {
   known: false, x: 0.5, y: 0.5, r: 0.5, nextX: 0.5, nextY: 0.5, nextR: 0.5, hasNext: false,
   index: 0, status: 'unknown', statusLabel: '', moving: false, timeLeft: 0, total: 0, progress: 0,
 };
-/** Phase 1 closes from the map edge: a circle (map fractions) just past every corner. */
-const MAP_WIDE_CIRCLE = { x: 0.5, y: 0.5, r: Math.SQRT1_2 * 1.02 };
 
 export const EMPTY_LOCAL: LocalState = {
   connected: false, map: '', players: [], alivePlayers: [], teams: [], aliveTeams: [], observed: null, observedTeam: null,
@@ -156,15 +154,19 @@ function buildZone(globalInfo: LocalInput['globalInfo'], circle: any): LocalZone
   const index = hasTimer ? parseInt(String(circle.CircleIndex), 10) : circles.length - 1;
   // The feed grows CircleArray one circle per phase: in phase N (CircleIndex N)
   // circles[N - 1] is the new circle the zone closes TO and circles[N - 2] the
-  // zone it closes FROM (phase 1: the whole map). The array can land a moment
-  // after the new index: until it does, hold on its last circle.
+  // zone it closes FROM. Phase 1 shows the first zone at once, with no
+  // closing: closing starts from phase 2. The array can land a moment after
+  // the new index: until it does, hold on its last circle.
   const last = circles[circles.length - 1];
   let from = circles[circles.length - 2] ?? last;
   let to: typeof last | undefined = last;
   if (hasTimer) {
-    if (index >= 1 && circles[index - 1]) {
+    if (index >= 2 && circles[index - 1]) {
       to = circles[index - 1];
-      from = index >= 2 ? circles[index - 2] : MAP_WIDE_CIRCLE;
+      from = circles[index - 2];
+    } else if (index === 1) {
+      from = circles[0];
+      to = undefined;
     } else {
       from = last;
       to = undefined;

@@ -27,6 +27,7 @@ import { playerPhoto } from '../shared/playerPhoto';
 import { EASE_STEP, DUR_REORDER } from './shell';
 import { FONT, FONT_HEAD, ALIVE, KNOCK, DEAD, WHITE, DIM_TEXT, INK, ROW, ROW_ALT, apiOn, palette, hexA, mix, Theme12Palette } from './kit';
 import { cdnImg } from '../shared/cdnImage';
+import { characterForPlayer } from '../shared/defaultCharacter';
 
 export interface TableProps {
   tournament: { primaryColor?: string; secondaryColor?: string; [k: string]: any };
@@ -112,9 +113,9 @@ const LeaderCard = memo(({ team }: { team: SortedTeam | undefined }) => {
         {players.map((p, i) => (
           <img
             key={p._id || i}
-            src={playerPhoto(p.picUrl) || DEF_CHAR}
+            src={playerPhoto(p.picUrl) || characterForPlayer(p)}
             alt=""
-            onError={(e) => { (e.target as HTMLImageElement).src = DEF_CHAR; }}
+            onError={(e) => { (e.target as HTMLImageElement).src = characterForPlayer(p); }}
             style={{ height: '112%', width: `${100 / Math.max(players.length, 1)}%`, objectFit: 'cover', objectPosition: 'top center', marginLeft: i ? -10 : 0, filter: isPlayerDead(p) ? 'grayscale(1) brightness(.6)' : 'none' }}
           />
         ))}

@@ -5,6 +5,7 @@ import React, { useEffect, useId, useMemo, useRef, useState, createContext, useC
 import { pickStandingTeam } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 /* FOREST — Champions (minimal).
    Data preserved: pickStandingTeam(matchDatas, overallData, 0) is the champion
@@ -686,7 +687,7 @@ const ChampPhoto: React.FC<{ p: Player; left: number; h: number; z: number; at: 
       }}
     >
       <img
-        src={playerPhoto(p.picUrl, 'photoLarge') || DEF_PLAYER}
+        src={playerPhoto(p.picUrl, 'photoLarge') || characterForPlayer(p)}
         alt={p.playerName}
         style={{
           width: '100%',
@@ -698,7 +699,7 @@ const ChampPhoto: React.FC<{ p: Player; left: number; h: number; z: number; at: 
           transition: `filter ${S(650)}ms ease`,
         }}
         onError={(e) => {
-          (e.target as HTMLImageElement).src = DEF_PLAYER;
+          (e.target as HTMLImageElement).src = characterForPlayer(p);
         }}
       />
     </div>

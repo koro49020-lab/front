@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { buildFraggerPool, computeFraggerScores, compareFraggerScore } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 
 interface Tournament {
   _id: string;
@@ -170,7 +171,7 @@ const OverallFrags: React.FC<OverallFragsProps> = ({ tournament, round, match, m
                 {/* Player Photo - clipped container */}
                 <div className="w-[340px] h-[340px] absolute top-[-50px] left-0 overflow-hidden z-20">
                   <img
-                    src={playerPhoto(player.picUrl) || "/def_char.avif"}
+                    src={playerPhoto(player.picUrl) || characterForPlayer(player)}
                     alt={player.playerName || "player image"}
                     className="w-full h-full object-cover"
                   />

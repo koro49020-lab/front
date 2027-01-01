@@ -101,7 +101,7 @@ export function relayMedia<T extends string | null | undefined>(url: T): T | str
 
 // SHARED CONTRACT with desktop-app/relay/server.cjs (SITE_HOSTS / SITE_PATH_RE):
 // the website's own static pictures the relay may cache.
-const SITE_HOSTS = ['scoresync-v1.vercel.app', 'ramus-front12.vercel.app'];
+const SITE_HOSTS = ['scoresync-v1.vercel.app', 'ramus-front12.vercel.app', 'scoresync-2131.vercel.app'];
 const SITE_LOCAL_RE = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 const SITE_PATH_RE = /^\/(?:(?:theme\d*assets|schedulePic|maps?|mapPic)\/[A-Za-z0-9_./ %-]+|[A-Za-z0-9_-]+)\.(?:png|jpe?g|webp|avif|gif|svg)$/i;
 
@@ -138,7 +138,7 @@ export function directFromRelay(src: string | null | undefined): string | null {
 
 /**
  * onError helper for plain <img>/<image>: relay → direct variant → `fallback`.
- * Use as `onError={cdnFallback('/def_char.png')}`.
+ * Use as `onError={cdnFallback('/def_char.avif')}`.
  */
 export function cdnFallback(fallback?: string) {
   return (e: { currentTarget: Element }) => {
@@ -155,7 +155,7 @@ export function cdnFallback(fallback?: string) {
 /**
  * Page-wide safety net: any <img>/<image> whose relay-wrapped URL fails (older
  * desktop relay without /img, relay restarting) is switched to the direct CDN
- * variant. Most overlay sites render `src={playerPhoto(x) || '/def_char.png'}`
+ * variant. Most overlay sites render `src={playerPhoto(x) || characterForPlayer(x)}`
  * with no onError, so this keeps them working without one per site. Load
  * errors don't bubble, hence the capture-phase window listener; it runs before
  * React's root listener and stops the event, so a site's own onError (which

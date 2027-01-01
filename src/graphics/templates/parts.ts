@@ -84,7 +84,7 @@ function playerPhoto(rows: PlayerRows, w = 160, h = 200, withName = true): Draft
   return player({
     type: 'rect', name: 'Player photo', x: 0, y: 0, w, h,
     bind: {
-      src: { path: 'item.picUrl', fallback: '/def_char.png' },
+      src: { path: 'item.picUrl', fallback: '/def_char.avif' },
       ...(withName ? { text: { path: 'item.playerName', format: 'upper', fallback: 'PLAYER' } } : {}),
     },
     imageFill: { fit: 'cover', posX: 0.5, posY: 0.2 },

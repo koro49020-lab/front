@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { computeMatchStandings } from '../../shared/hooks/officialStandings';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // freshly-merged `matchData` down as a prop — the winner is derived from it
 // with computeMatchStandings(...).filter(t => t.wwcd), exactly as before.
@@ -489,7 +490,7 @@ const PlayerCard: React.FC<{ player: Player; mvp: boolean; delay: number; primar
         <div style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-end' }}>
           <img
             className={up ? 'ww8-photo' : undefined}
-            src={playerPhoto(player.picUrl) || '/def_char.avif'}
+            src={playerPhoto(player.picUrl) || characterForPlayer(player)}
             alt={player.playerName}
             style={{
               animationDelay: `${CARD_RISE_MS - 250}ms`,
@@ -502,7 +503,7 @@ const PlayerCard: React.FC<{ player: Player; mvp: boolean; delay: number; primar
               filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.35))',
             }}
             onError={(e) => {
-              (e.target as HTMLImageElement).src = '/def_char.avif';
+              (e.target as HTMLImageElement).src = characterForPlayer(player);
             }}
           />
         </div>

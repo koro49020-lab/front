@@ -11,8 +11,14 @@ import Navbar from './Navbar';
 import AssetsGroup from './AssetsGroup';
 import OverlayBackgroundPicker from './OverlayBackgroundPicker';
 import SceneBackground from './SceneBackground.tsx';
-import { type HudAsset, assetCategory } from './hudAssets.ts';
+import { type HudAsset, assetCategory, backgroundLink, backgroundFromAsset } from './hudAssets.ts';
 import type { InfoBackground } from './overlayInfo.ts';
+import SharedAssets from './SharedAssets';
+
+/** Admins get the "Other accounts" tab (the server checks isAdmin again). */
+const storedIsAdmin = () => {
+  try { return !!JSON.parse(localStorage.getItem('user') || 'null')?.isAdmin; } catch { return false; }
+};
 
 export interface TournamentAssets {
   tournamentId: string;
@@ -71,6 +77,11 @@ const STYLES = `
 .as-bg-picker { flex: 1; min-width: 280px; max-width: 560px; }
 .as-msg { font-size: 11px; margin-top: 6px; }
 .as-empty { color: #93959C; font-size: 13px; padding: 40px 0; text-align: center; }
+.as-tabs { display: flex; gap: 0; margin: 4px 0 18px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+.as-tab { background: transparent; border: 0; border-bottom: 2px solid transparent; color: #93959C; padding: 10px 16px; margin-bottom: -1px;
+  font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: .12em; cursor: pointer; }
+.as-tab:hover { color: #F2F3F5; }
+.as-tab.on { color: #F2F3F5; border-bottom-color: #E11D2E; }
 `;
 
 const errText = (e: any) => e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Something went wrong';
@@ -82,6 +93,16 @@ const BackgroundRow: React.FC<{
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const bg = t.overlayBackground || null;
+
+  const copyLink = async () => {
+    if (!bg) return;
+    try {
+      await navigator.clipboard.writeText(backgroundLink(bg));
+      setMsg({ ok: true, text: 'Link copied. Paste it into an OBS Browser Source (1920×1080).' });
+    } catch {
+      setMsg({ ok: false, text: 'The clipboard is blocked: use OPEN and copy the address instead.' });
+    }
+  };
 
   const save = async (next: InfoBackground | null) => {
     setMsg(null);
@@ -101,8 +122,10 @@ const BackgroundRow: React.FC<{
         <div className="as-bg-preview">
           {bg ? <SceneBackground background={bg} /> : <div className="as-bg-none">No background</div>}
         </div>
-        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, maxWidth: 260 }}>
           <button className="as-btn" onClick={() => setOpen((o) => !o)}>{open ? 'CLOSE' : bg ? 'CHANGE' : 'ADD'}</button>
+          {bg && <button className="as-btn" onClick={copyLink}>COPY LINK</button>}
+          {bg && <button className="as-btn" onClick={() => window.open(backgroundLink(bg), '_blank')}>OPEN</button>}
           {bg && <button className="as-btn" onClick={() => save(null)}>REMOVE</button>}
         </div>
         {bg && <div className="as-msg" style={{ color: '#93959C' }}>{bg.kind === 'video' ? 'Video' : 'Picture'} · {bg.w}×{bg.h}</div>}
@@ -132,6 +155,11 @@ const AssetsPage: React.FC = () => {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   // Empty tournaments opened with "Add to another tournament" (this visit only).
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [isAdmin] = useState(storedIsAdmin);
+  // BG tick on an asset: the tournament whose background is being saved, and the last result per tournament.
+  const [bgBusy, setBgBusy] = useState<string | null>(null);
+  const [bgMsg, setBgMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [tab, setTab] = useState<'mine' | 'others'>('mine');
 
   useEffect(() => {
     let alive = true;
@@ -147,6 +175,21 @@ const AssetsPage: React.FC = () => {
     // Stays on screen this visit even if its last asset / background goes.
     setRevealed((r) => (r.has(id) ? r : new Set(r).add(id)));
   }, []);
+
+  // Ticking an asset makes it the background; ticking the ticked one removes the background.
+  const toggleBackground = useCallback(async (t: TournamentAssets, a: HudAsset) => {
+    const next = t.overlayBackground?.url === a.url ? null : (backgroundFromAsset(a, t.overlayBackground) as InfoBackground);
+    setBgBusy(t.tournamentId);
+    try {
+      await api.put(`/tournaments/${t.tournamentId}`, { overlayBackground: next });
+      patch(t.tournamentId, { overlayBackground: next });
+      setBgMsg((m) => ({ ...m, [t.tournamentId]: { ok: true, text: next ? `"${a.label}" is now the background.` : 'Background removed.' } }));
+    } catch (e) {
+      setBgMsg((m) => ({ ...m, [t.tournamentId]: { ok: false, text: `Background not saved: ${errText(e)}` } }));
+    } finally {
+      setBgBusy(null);
+    }
+  }, [patch]);
 
   const shown = useMemo(() => filterAssets(list, tournamentId, query, revealed), [list, tournamentId, query, revealed]);
   const visible = useMemo(() => list.filter((t) => hasContent(t) || revealed.has(t.tournamentId)), [list, revealed]);
@@ -169,6 +212,19 @@ const AssetsPage: React.FC = () => {
         <div className="as-page">
           <div className="as-eyebrow"><span className="as-dot" /> All tournaments</div>
           <h1 className="as-title">Assets</h1>
+          {isAdmin && (
+            <div className="as-tabs">
+              <button className={`as-tab ${tab === 'mine' ? 'on' : ''}`} onClick={() => setTab('mine')}>MY ASSETS</button>
+              <button className={`as-tab ${tab === 'others' ? 'on' : ''}`} onClick={() => setTab('others')}>OTHER ACCOUNTS</button>
+            </div>
+          )}
+          {isAdmin && tab === 'others' ? (
+            <SharedAssets
+              mine={list}
+              onAssetsSaved={(id, assets) => patch(id, { assets })}
+              onBackgroundSaved={(id, bg) => patch(id, { overlayBackground: bg })}
+            />
+          ) : (<>
           <p className="as-sub">
             {loading
               ? 'Loading…'
@@ -227,17 +283,26 @@ const AssetsPage: React.FC = () => {
                 {open && (
                   <div className="as-body">
                     <BackgroundRow t={t} onSaved={(bg) => patch(t.tournamentId, { overlayBackground: bg })} />
+                    {t.assets.length > 0 && (
+                      <div className="as-msg" style={{ color: bgMsg[t.tournamentId] ? (bgMsg[t.tournamentId].ok ? '#4ADE80' : '#F4636F') : '#93959C', margin: '0 0 6px' }}>
+                        {bgMsg[t.tournamentId]?.text || 'Tick BG on any asset to make it this tournament\u2019s background.'}
+                      </div>
+                    )}
                     <AssetsGroup
                       tournamentId={t.tournamentId}
                       initial={t.assets}
                       filter={filterFor(t)}
                       onSaved={(assets) => patch(t.tournamentId, { assets })}
+                      backgroundUrl={t.overlayBackground?.url || null}
+                      onToggleBackground={(a) => toggleBackground(t, a)}
+                      backgroundBusy={bgBusy === t.tournamentId}
                     />
                   </div>
                 )}
               </section>
             );
           })}
+          </>)}
         </div>
       </div>
     </>

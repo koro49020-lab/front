@@ -4,6 +4,7 @@ import { useKillMilestones, MilestoneType } from '../../shared/hooks/killMilesto
 import StolenFromStrip from '../../shared/overlays/StolenFromStrip';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto';
+import { characterForPlayer, characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 // NOTE: no socket here — PublicThemeRenderer owns the single connection and
 // passes freshly-merged `matchData` down on every 'bulkUpdate'.
 // Player / MatchData come from the shared hook module (Player has a
@@ -60,7 +61,7 @@ const LABELS: Record<MilestoneType, string> = {
 /* Visual language (shared with LiveStats / Champions / OverAllData)   */
 /* ------------------------------------------------------------------ */
 const INK = '#0d0f13';
-const DEFAULT_CHAR = '/def_char.png';
+const DEFAULT_CHAR = '/def_char.avif';
 const FACE_ZOOM = 1.3;
 
 const CUT_PHOTO = 'polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%)';
@@ -85,7 +86,7 @@ const Bolt: React.FC<{ size?: number; color: string }> = ({ size = 20, color }) 
 
 const onPicError = (e: React.SyntheticEvent<HTMLImageElement>) => {
   const img = e.currentTarget;
-  if (!img.src.endsWith(DEFAULT_CHAR)) img.src = DEFAULT_CHAR;
+  if (!isDefaultPhoto(img.src)) img.src = characterFor(img.alt || img.src);
 };
 
 /* ------------------------------------------------------------------ */
@@ -230,7 +231,7 @@ const Dom: React.FC<DomProps> = React.memo(({ tournament, match, matchData }) =>
             </svg>
 
             <img
-              src={playerPhoto(displayedPlayer.picUrl) || DEFAULT_CHAR}
+              src={playerPhoto(displayedPlayer.picUrl) || characterForPlayer(displayedPlayer)}
               onError={onPicError}
               alt=""
               className="absolute inset-0 w-full h-full object-cover"

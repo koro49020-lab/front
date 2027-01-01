@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { buildFraggerPool, pickLeader } from '../../shared/hooks/fraggerScore';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterForPlayer } from '../../shared/defaultCharacter';
 // NOTE: PublicThemeRenderer owns the single socket connection and passes
 // matchData / matchDatas as props. The per-category leaderboard is the
 // shared buildFraggerPool + pickLeader — unchanged.
@@ -420,7 +421,7 @@ const PlayerCard: React.FC<{ item: Category; index: number; run: number; primary
               />
               <div style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center', alignItems: 'flex-end' }}>
                 <img
-                  src={playerPhoto(p.picUrl) || '/def_char.avif'}
+                  src={playerPhoto(p.picUrl) || characterForPlayer(p)}
                   alt={p.playerName}
                   style={{
                     display: 'block',
@@ -435,7 +436,7 @@ const PlayerCard: React.FC<{ item: Category; index: number; run: number; primary
                     transition: 'transform 650ms cubic-bezier(.2,.8,.2,1), opacity 300ms linear',
                   }}
                   onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/def_char.avif';
+                    (e.target as HTMLImageElement).src = characterForPlayer(p);
                   }}
                 />
               </div>

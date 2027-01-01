@@ -25,6 +25,7 @@ import { useRecallEvents, type RecallEvent } from '../../shared/hooks/recallEven
 import StolenFromStrip from '../../shared/overlays/StolenFromStrip';
 import { TeamLogo } from '../../shared/components/TeamLogo';
 import { playerPhoto } from '../../shared/playerPhoto.ts';
+import { characterFor, isDefaultPhoto } from '../../shared/defaultCharacter';
 import {
   FONT, DEF_CHAR, DEF_LOGO, usePalette, fit, Squeeze, TEXT_SHADOW,
   SlantLayer, useThreeStep, OPEN_MS, CLOSE_MS, WIPE_MS, EASE, PreviewButton, type Palette,
@@ -98,10 +99,10 @@ const DEMO: { type: MilestoneType | 'recall'; value?: number }[] = [
 /* ---------------- the card (presentation only) ---------------- */
 const Photo = ({ url, on }: { url?: string; on: boolean }) => (
   <img
-    src={playerPhoto(url) || DEF_CHAR}
+    src={playerPhoto(url) || characterFor(url)}
     alt=""
     decoding="async"
-    onError={(e) => { (e.target as HTMLImageElement).src = DEF_CHAR; }}
+    onError={(e) => { const t = e.target as HTMLImageElement; if (!isDefaultPhoto(t.src)) t.src = characterFor(t.src); }}
     style={{
       width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', display: 'block',
       filter: 'drop-shadow(0 6px 12px rgba(0,0,0,.55))',
