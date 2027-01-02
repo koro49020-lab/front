@@ -13,6 +13,7 @@ import type {
   OverlayEngine,
 } from './engineTypes.ts';
 import type { EngineTransport } from './transport.ts';
+import { isUnseen, subscribeUnseen } from '../dashboard/visibilityGate.ts';
 
 export interface UseOverlayEngineResult {
   state: EngineState | null;
@@ -29,7 +30,7 @@ export function useOverlayEngine(
   options: EngineOptions | null,
   makeTransport: () => EngineTransport,
   deps: Omit<EngineDeps, 'transport'> = {},
-  { dataOnly = false }: { dataOnly?: boolean } = {}
+  { dataOnly = false, holdWhileUnseen = false }: { dataOnly?: boolean; holdWhileUnseen?: boolean } = {}
 ): UseOverlayEngineResult {
   const [engine, setEngine] = useState<OverlayEngine | null>(null);
   const [state, setState] = useState<EngineState | null>(null);
@@ -37,6 +38,8 @@ export function useOverlayEngine(
   optionsRef.current = options;
   const makeTransportRef = useRef(makeTransport);
   makeTransportRef.current = makeTransport;
+  const holdRef = useRef(holdWhileUnseen);
+  holdRef.current = holdWhileUnseen;
 
   const enabled = !!(options && options.tournamentId && options.roundId);
 
@@ -49,9 +52,29 @@ export function useOverlayEngine(
     // dataOnly: a publish that moved only status bookkeeping (lastUpdateAt,
     // phase, staleness…) keeps the previous state object, so a consumer that
     // reads data + loading/error only doesn't re-render its whole tree for it.
-    const unsub = e.subscribe(dataOnly ? (next) => setState((prev) => (prev && sameData(prev, next) ? prev : next)) : setState);
+    const push = dataOnly ? (next: EngineState) => setState((prev) => (prev && sameData(prev, next) ? prev : next)) : setState;
+    // holdWhileUnseen: while OBS (or the document) hides the page, the engine
+    // keeps running but React is not re-rendered on every publish; the latest
+    // state is rendered once when the page is seen again. Hidden Browser
+    // Sources were re-rendering their whole view on every live update.
+    let held: EngineState | null = null;
+    const unsub = e.subscribe((next) => {
+      if (holdRef.current && isUnseen()) {
+        held = next;
+        return;
+      }
+      held = null;
+      push(next);
+    });
+    const unsubSeen = subscribeUnseen((unseen) => {
+      if (unseen || !held) return;
+      const latest = held;
+      held = null;
+      push(latest);
+    });
     setEngine(e);
     return () => {
+      unsubSeen();
       unsub();
       e.destroy();
       setEngine(null);

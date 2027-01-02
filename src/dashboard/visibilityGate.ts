@@ -11,8 +11,12 @@
 //
 // While hidden: CSS animations are paused (one class on <html>), SVG SMIL
 // timelines are paused, and requestAnimationFrame callbacks are held, which
-// stops framer-motion and the requestAnimationFrame count-ups. Data keeps flowing (socket, engine, React)
-// so the page is current the moment it shows again.
+// stops framer-motion and the requestAnimationFrame count-ups. Data keeps
+// flowing (socket, engine). While OBS or the document hides the page
+// ("unseen", see subscribeUnseen) React is also not re-rendered on every live
+// update: overlayClient/react.ts holds the latest engine state and renders it
+// once on show, so the page is current the moment it shows again. The hide
+// hotkey does not hold React (its fade-in must show current data at once).
 //
 // On show, every paused animation is moved on by the time it was hidden,
 // so a loop is at the same phase it would have reached anyway.
@@ -96,10 +100,25 @@ function notifyPause(): void {
   pauseListeners.forEach((cb) => { try { cb(paused); } catch { /* listener error */ } });
 }
 
+/** OBS or the document hides the page (the hide hotkey does not count). */
+export function isUnseen(): boolean {
+  return reasons.has('obs') || reasons.has('document');
+}
+
+const unseenListeners = new Set<(unseen: boolean) => void>();
+/** Told when the page becomes unseen / seen again (see isUnseen). */
+export function subscribeUnseen(cb: (unseen: boolean) => void): () => void {
+  unseenListeners.add(cb);
+  return () => { unseenListeners.delete(cb); };
+}
+
 function setHiddenReason(reason: Reason, hidden: boolean): void {
   if (!installed) return;
+  const wasUnseen = isUnseen();
   if (hidden) reasons.add(reason);
   else reasons.delete(reason);
+  const unseen = isUnseen();
+  if (unseen !== wasUnseen) unseenListeners.forEach((cb) => { try { cb(unseen); } catch { /* listener error */ } });
   const want = reasons.size > 0;
   if (want && !paused) { pause(); notifyPause(); }
   else if (!want && paused) { resume(); notifyPause(); }

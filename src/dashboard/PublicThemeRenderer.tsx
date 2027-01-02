@@ -217,7 +217,10 @@ const PublicThemeRenderer: React.FC = () => {
   }, [tournamentId, roundId, matchId, followSelected, view, theme, initialStaticCache, gameBlack]);
 
   const makeTransport = useCallback(() => createAppTransport(), []);
-  const { state, engine } = useOverlayEngine(engineOptions, makeTransport, {}, { dataOnly: true });
+  // Off-screen views (results, standings, winners…) are not re-rendered while
+  // OBS hides them; On-air views keep rendering (Alerts/Dom find their events by
+  // comparing one list with the next, which must not jump across a hidden gap).
+  const { state, engine } = useOverlayEngine(engineOptions, makeTransport, {}, { dataOnly: true, holdWhileUnseen: !isOnAirView(displayedView) });
 
   // A bulk fetch landed (past the engine's generation + revision guards):
   // write the static shell through, then flip what's on screen to the
