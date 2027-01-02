@@ -141,6 +141,37 @@ test('OverallFrags: shows demo rows when there is no match data yet', () => {
   expect(container.querySelectorAll('img').length).toBeGreaterThanOrEqual(40);
 });
 
+test('OverallFrags: TOP 5 CARDS switch shows #1–#5 as cards and #6–#20 as a list, and back', () => {
+  const { container, getByText } = render(<OverallFrags tournament={tournament} matchDatas={[md('1'), md('2')]} matches={matches} />);
+  act(() => { getByText('TOP 5 CARDS + LIST').click(); });
+  act(() => { jest.advanceTimersByTime(4000); });
+  const text = container.textContent || '';
+  expect(text).toContain('#1');
+  expect(text).toContain('#5');
+  expect(text).not.toContain('#6');
+  expect(text).toContain('ELIMS');
+  // three list columns for ranks 6…20
+  expect((text.match(/#PLAYER/g) || []).length).toBe(3);
+  expect(window.localStorage.getItem('theme10.overallFragsLayout')).toBe('cards');
+  act(() => { getByText('LIST').click(); });
+  expect(container.textContent).not.toContain('#1');
+  expect(window.localStorage.getItem('theme10.overallFragsLayout')).toBe('list');
+});
+
+test('OverallFrags: TOP 5 CARDS ONLY shows just the five cards, no list', () => {
+  const { container, getByText } = render(<OverallFrags tournament={tournament} matchDatas={[md('1'), md('2')]} matches={matches} />);
+  act(() => { getByText('TOP 5 CARDS ONLY').click(); });
+  act(() => { jest.advanceTimersByTime(4000); });
+  const text = container.textContent || '';
+  expect(text).toContain('TOP 5');
+  expect(text).not.toContain('TOP 20FRAGGERS'); // title (the controller caption says TOP 20 LAYOUT)
+  expect(text).toContain('#1');
+  expect(text).toContain('#5');
+  expect(text).not.toContain('#PLAYER');
+  expect(window.localStorage.getItem('theme10.overallFragsLayout')).toBe('top5');
+  act(() => { getByText('LIST').click(); });
+});
+
 test('OverAllData: full team names', () => {
   const { container } = render(<OverAllData tournament={tournament} matches={matches as any} matchDatas={[md('1')]} />);
   act(() => { jest.advanceTimersByTime(3000); });

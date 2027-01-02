@@ -37,16 +37,16 @@ export interface FraggersProps {
 }
 
 const TOP = 300;
-const HERO = { w: 470, h: 690 };
-const CARD = { w: 330, h: 600 };
-const GAP = 22;
+export const HERO = { w: 470, h: 690 };
+export const CARD = { w: 330, h: 600 };
+export const GAP = 22;
 
 const Count = ({ value, on, ms = 900, format = (v: number) => String(Math.round(v)) }: { value: number; on: boolean; ms?: number; format?: (v: number) => string }) => {
   const v = useCountUp(value, on, ms);
   return <>{format(v)}</>;
 };
 
-const FraggerCard = ({ p, rank, order, run, pal, overall, weapon }: {
+export const FraggerCard = ({ p, rank, order, run, pal, overall, weapon }: {
   p: any; rank: number; order: number; run: unknown; pal: Palette; overall: boolean; weapon: string;
 }) => {
   const hero = rank === 1;

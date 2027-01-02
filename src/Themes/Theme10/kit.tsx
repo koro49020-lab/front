@@ -231,14 +231,17 @@ export function Slab({ w, h, s, bg, children, style, offset = 10, shine = true }
 }
 
 /** Stage: the 1920×1080 canvas with the kit keyframes and a preview button below it. */
-export function Stage({ children, onPreview, pal, label = '▶ PREVIEW' }: {
+export function Stage({ children, onPreview, pal, label = '▶ PREVIEW', controls }: {
   children: React.ReactNode; onPreview?: () => void; pal: Palette; label?: string;
+  /** Operator controls drawn below the 1080 frame (outside the clip). */
+  controls?: React.ReactNode;
 }) {
   return (
     <div style={{ position: 'relative', width: 1920, height: 1080, overflow: 'visible', fontFamily: FONT }}>
       <style>{KIT_KEYFRAMES}</style>
       <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>{children}</div>
       {onPreview && <PreviewButton top={20} label={label} onClick={onPreview} color={pal.block} />}
+      {controls}
     </div>
   );
 }

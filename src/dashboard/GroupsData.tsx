@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaLink, FaUserEdit, FaFileCsv, FaMagic, FaCopy, FaCamera, FaExclamationTriangle } from "react-icons/fa";
+import { FaTrash, FaEdit, FaTimes, FaSearch, FaChevronDown, FaChevronUp, FaUsers, FaPlus, FaCheck, FaLayerGroup, FaSpinner, FaPaste, FaUpload, FaLink, FaUserEdit, FaFileCsv, FaMagic, FaCopy, FaCamera, FaExclamationTriangle, FaEye, FaEyeSlash } from "react-icons/fa";
 import { parseSlotList, looksLikeCsv, teamMatchScore, pickAutoMatch, fallbackQuery } from "./slotListParser";
 import { checkBulkAdd, needsReview, type CheckIssue } from "./bulkAddCheck";
 import { useParams } from "react-router-dom";
@@ -1399,6 +1399,52 @@ const GroupCard = React.memo(function GroupCard({
   );
 });
 
+// ── Roster peek: who is on a matched team (photo, name, UID) ───────────────────
+// The list/search endpoints send no players, so the roster is fetched on click
+// (shared `teams:byId` session cache with the Teams page).
+interface RosterPlayer { playerName?: string; playerId?: string; photo?: string; photos?: string[] }
+const isPlaceholderUid = (id?: string) => !!id && /^000\d{9}$/.test(id);
+const RosterPeek: React.FC<{ teamId: string }> = ({ teamId }) => {
+  const [state, setState] = useState<{ loading: boolean; players: RosterPlayer[]; error: string | null }>({ loading: true, players: [], error: null });
+  useEffect(() => {
+    let alive = true;
+    getOrFetch(`cache:v1:teams:byId:${teamId}`, () => api.get(`/teams/${teamId}`).then(r => r.data), { maxAge: 2 * 60 * 1000, storage: 'session' })
+      .then((data: any) => { if (alive) setState({ loading: false, players: data?.players || [], error: null }); })
+      .catch(() => { if (alive) setState({ loading: false, players: [], error: 'Could not load the roster' }); });
+    return () => { alive = false; };
+  }, [teamId]);
+  return (
+    <div className="gx-bulk-roster" onClick={e => e.stopPropagation()}
+      style={{ margin: '4px 0 8px 34px', padding: 10, border: '1px solid var(--gx-border, #24262B)', borderRadius: 6, background: 'rgba(255,255,255,0.02)' }}>
+      {state.loading && <span style={{ color: 'var(--gx-text-dim)', fontSize: 12 }}><FaSpinner size={10} className="gx-spin" /> Loading roster…</span>}
+      {state.error && <span style={{ color: 'var(--gx-red)', fontSize: 12 }}>{state.error}</span>}
+      {!state.loading && !state.error && state.players.length === 0 && (
+        <span style={{ color: 'var(--gx-text-dim)', fontSize: 12 }}>No players on this team yet.</span>
+      )}
+      {state.players.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
+          {state.players.map((p, k) => {
+            const pic = p.photo || p.photos?.[0];
+            const uid = p.playerId && !isPlaceholderUid(p.playerId) ? p.playerId : null;
+            return (
+              <div key={k} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, textAlign: 'center' }}>
+                {pic
+                  ? <img src={pic} alt={p.playerName || ''} loading="lazy" decoding="async"
+                      style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 6, background: '#111' }} />
+                  : <div className="gx-card-logo-placeholder" style={{ width: 64, height: 64, fontSize: 11 }}>No photo</div>}
+                <span style={{ color: 'var(--gx-text)', fontSize: 12, fontWeight: 700, wordBreak: 'break-word' }}>{p.playerName || '—'}</span>
+                <span className="gx-mono" style={{ color: 'var(--gx-text-dim)', fontSize: 10, opacity: uid ? 1 : 0.6 }}>
+                  {uid ? `UID ${uid}` : 'No UID'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // ── Bulk add modal ──────────────────────────────────────────────────────────────
 // Portals to document.body: .gx-overlay sets backdrop-filter (a containing
 // block for position:fixed descendants) plus overflow:hidden, so a plain
@@ -1562,6 +1608,12 @@ const BulkAddModal: React.FC<{
   const [findQuery, setFindQuery] = useState('');
   const [findResults, setFindResults] = useState<Team[]>([]);
   const [findLoading, setFindLoading] = useState(false);
+  // Roster peek open for one team under one row: `${row}:${teamId}`.
+  const [rosterOpen, setRosterOpen] = useState<string | null>(null);
+  const toggleRoster = useCallback((e: React.MouseEvent, key: string) => {
+    e.stopPropagation();
+    setRosterOpen(prev => (prev === key ? null : key));
+  }, []);
 
   const openFind = useCallback((rowIndex: number, initial: string) => {
     setFindRow(rowIndex);
@@ -2030,7 +2082,8 @@ const BulkAddModal: React.FC<{
                           {findLoading && <FaSpinner className="gx-search-spin gx-spin" />}
                         </div>
                         {findResults.map(t => (
-                          <div key={t._id} className="gx-bulk-match" onClick={() => pickFound(i, t)}>
+                          <React.Fragment key={t._id}>
+                          <div className="gx-bulk-match" onClick={() => pickFound(i, t)}>
                             <div className="gx-bulk-match-check" />
                             {t.logo
                               ? <img src={t.logo} alt="" className="gx-card-logo" style={{ width: 28, height: 28 }} />
@@ -2039,7 +2092,14 @@ const BulkAddModal: React.FC<{
                             <span style={{ color: 'var(--gx-text)', fontSize: 13 }}>{t.teamFullName}</span>
                             <span className="gx-mono" style={{ color: 'var(--gx-red)', fontSize: 11 }}>[{t.teamTag}]</span>
                             {alreadySelectedIds.has(t._id) && <span style={{ marginLeft: 'auto', color: 'var(--gx-text-dim)', fontSize: 10 }}>already in group</span>}
+                            <button type="button" className="gx-bulk-find" style={alreadySelectedIds.has(t._id) ? undefined : { marginLeft: 'auto' }}
+                              title="Show roster: player photos, names, UIDs" aria-label={`Show ${t.teamTag} roster`}
+                              onClick={e => toggleRoster(e, `f${i}:${t._id}`)}>
+                              {rosterOpen === `f${i}:${t._id}` ? <FaEyeSlash size={10} /> : <FaEye size={10} />} Roster
+                            </button>
                           </div>
+                          {rosterOpen === `f${i}:${t._id}` && <RosterPeek teamId={t._id} />}
+                          </React.Fragment>
                         ))}
                         {!findLoading && findQuery.trim().length >= 2 && findResults.length === 0 && (
                           <p style={{ color: 'var(--gx-text-dim)', fontSize: 11, margin: '6px 0 0' }}>No teams found.</p>
@@ -2079,8 +2139,8 @@ const BulkAddModal: React.FC<{
                     {row.matches.length === 0 ? null : (
                       <>
                         {row.matches.map(m => (
+                          <React.Fragment key={m._id}>
                           <div
-                            key={m._id}
                             className={`gx-bulk-match${markedByRow[i] === m._id ? ' marked' : ''}`}
                             onClick={() => toggleMark(i, m._id)}
                           >
@@ -2102,7 +2162,14 @@ const BulkAddModal: React.FC<{
                                 {addOnly ? 'already in group — kept as is' : 'already in group'}
                               </span>
                             )}
+                            <button type="button" className="gx-bulk-find" style={alreadySelectedIds.has(m._id) ? undefined : { marginLeft: 'auto' }}
+                              title="Show roster: player photos, names, UIDs" aria-label={`Show ${m.teamTag} roster`}
+                              onClick={e => toggleRoster(e, `${i}:${m._id}`)}>
+                              {rosterOpen === `${i}:${m._id}` ? <FaEyeSlash size={10} /> : <FaEye size={10} />} Roster
+                            </button>
                           </div>
+                          {rosterOpen === `${i}:${m._id}` && <RosterPeek teamId={m._id} />}
+                          </React.Fragment>
                         ))}
                         {row.truncated && (
                           <p style={{ color: 'var(--gx-text-dim)', fontSize: 11 }}>+more matches — refine this row's name/tag</p>
